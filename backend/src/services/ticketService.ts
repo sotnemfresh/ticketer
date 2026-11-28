@@ -1,8 +1,9 @@
 import { prisma } from '../lib/prisma.js'
 import { parseTicketId } from '../helpers/ticketId.js'
 import { parseUserId } from '../helpers/userId.js'
-import { statusMap, priorityMap, type CreateTicketBody, type SubmitTicketUpdateBody, type TicketCcRecipient } from '../types/ticket.js'
+import { parsePriority, parseStatus, type CreateTicketBody, type SubmitTicketUpdateBody, type TicketCcRecipient } from '../types/ticket.js'
 import { MAX_HTML_LENGTH, sanitizeEmailHtml } from './mail/sanitizeHtml.js'
+import { isEmailIntegrationEnabled } from '../config/features.js'
 
 export type ServiceError = {
   status: number
@@ -88,8 +89,8 @@ export async function createTicket(body: CreateTicketBody, loggedInUserId: numbe
     } satisfies ServiceError
   }
 
-  const mappedStatus = status === undefined ? statusMap.NEW : statusMap[status]
-  const mappedPriority = priority === undefined ? priorityMap.MEDIUM : priorityMap[priority]
+  const mappedStatus = status === undefined ? 'NEW' : parseStatus(status)
+  const mappedPriority = priority === undefined ? 'MEDIUM' : parsePriority(priority)
 
   if (!mappedStatus || !mappedPriority) {
     throw {
@@ -223,6 +224,10 @@ export async function submitTicketUpdate(
     throw { status: 400, message: 'Invalid message type' } satisfies ServiceError
   }
 
+  if (!isEmailIntegrationEnabled() && (body.messageType === 'OUTBOUND' || changes.ccEmails !== undefined)) {
+    throw { status: 400, message: 'Email integration is disabled' } satisfies ServiceError
+  }
+
   const messageBody = body.message?.trim()
   let messageHtml: string | null = null
   if (messageBody) {
@@ -246,7 +251,7 @@ export async function submitTicketUpdate(
   }
 
   if (status !== undefined) {
-    const mappedStatus = statusMap[status]
+    const mappedStatus = parseStatus(status)
     if (!mappedStatus) {
       throw { status: 400, message: 'Invalid status value' } satisfies ServiceError
     }
@@ -255,7 +260,7 @@ export async function submitTicketUpdate(
   }
 
   if (priority !== undefined) {
-    const mappedPriority = priorityMap[priority]
+    const mappedPriority = parsePriority(priority)
     if (!mappedPriority) {
       throw { status: 400, message: 'Invalid priority value' } satisfies ServiceError
     }

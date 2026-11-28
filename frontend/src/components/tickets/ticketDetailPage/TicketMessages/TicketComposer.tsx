@@ -19,6 +19,7 @@ import type { TicketStatus } from "@/types/ticket"
 import type { TicketMessageDraft } from "@/types/ticketMessage"
 import { TicketEditorToolbar } from "./TicketEditorToolbar"
 import { ticketStatusLabels as statusLabels } from "@/helpers/ticketStatusLabels"
+import { emailIntegrationEnabled } from "@/lib/features"
 
 const ticketStatuses: TicketStatus[] = ["new", "open", "pending", "on-hold", "solved", "closed"]
 
@@ -65,7 +66,7 @@ export function TicketComposer({
 
 	return (
 		<form className="shrink-0 space-y-3 border-t p-4" onSubmit={handleSubmit}>
-			{messageType === "OUTBOUND" ? (
+			{!emailIntegrationEnabled ? null : messageType === "OUTBOUND" ? (
 				<TicketReplyRecipients ticket={ticket} disabled={isSubmitting}>
 					<TicketReplyModeSelect
 						value={messageType}

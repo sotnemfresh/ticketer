@@ -3,6 +3,7 @@ import { createTicket, getAllTickets, getTicketById, getTicketMessages, submitTi
 import type { CreateTicketBody, SubmitTicketUpdateBody } from '../types/ticket.js'
 import { requireAuth } from '../middleware/requireAuth.js'
 import { requestDeliveryRetry } from '../services/mail/outboundMailService.js'
+import { isEmailIntegrationEnabled } from '../config/features.js'
 
 export const ticketRouter = Router()
 ticketRouter.use(requireAuth)
@@ -64,6 +65,9 @@ ticketRouter.get('/:ticketId/messages', async (req, res) => {
 })
 
 ticketRouter.post('/:ticketId/messages/:messageId/retry', async (req: Request, res: Response) => {
+  if (!isEmailIntegrationEnabled()) {
+    return res.status(400).json({ message: 'Email integration is disabled' })
+  }
   try {
     const delivery = await requestDeliveryRetry(
       req.params.ticketId,
