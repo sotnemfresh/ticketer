@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma.js'
+import { Prisma } from '../generated/prisma/client.js'
 import { parseUserId } from '../helpers/userId.js'
 import { roleMap, type CreateUserBody } from '../types/user.js'
 import { hashPassword } from '../lib/password.js'
@@ -23,19 +24,27 @@ export async function getAllUsers() {
 export async function createUser(body: CreateUserBody) {
   const { name, email, password, role, jobTitle } = body
 
-  if (!name || !email || !password || !role) {
+  if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string' || typeof role !== 'string' ||
+      !name.trim() || !email.trim() || !password || !role) {
     throw {
       status: 400,
       message: 'name, email, password, and role are required',
     } satisfies ServiceError
   }
 
-  const mappedRole = roleMap[role]
+  const mappedRole = Object.hasOwn(roleMap, role) ? roleMap[role] : undefined
 
   if (!mappedRole) {
     throw {
       status: 400,
       message: 'Invalid role value',
+    } satisfies ServiceError
+  }
+
+  if (password.length < 10) {
+    throw {
+      status: 400,
+      message: 'Password must be at least 10 characters',
     } satisfies ServiceError
   }
 
@@ -58,7 +67,10 @@ export async function createUser(body: CreateUserBody) {
         jobTitle: true,
       },
     })
-  } catch {
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw { status: 409, message: 'This email address is already in use' } satisfies ServiceError
+    }
     throw {
       status: 500,
       message: 'Something went wrong while creating the user',

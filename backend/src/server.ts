@@ -5,11 +5,13 @@ import { ticketRouter } from './routers/ticketRoutes.js'
 import { userRouter } from './routers/userRoutes.js'
 import { authRoutes } from './routers/authRoutes.js'
 import { searchRouter } from './routers/searchRoutes.js'
+import { clientRouter } from './routers/clientRoutes.js'
 import { startMailPoller } from './services/mail/mailPoller.js'
 import cors from 'cors'
 import 'dotenv/config'
 import { startOutboundMailWorker } from './services/mail/outboundMailWorker.js'
 import { isEmailIntegrationEnabled } from './config/features.js'
+import { ensureFirstAdmin } from './services/users/bootstrapAdmin.js'
 
 const app = express()
 const port = process.env.PORT || 3000
@@ -38,11 +40,18 @@ app.use(cors({
 app.use('/api/tickets', ticketRouter)
 app.use('/api/users', userRouter)
 app.use('/api/search', searchRouter)
+app.use('/api/clients', clientRouter)
 app.use("/api/auth", authRoutes);
 
 app.get('/', (req: Request, res: Response) => {
   res.send('Hello, World!')
 })
+
+try {
+  await ensureFirstAdmin()
+} catch (error) {
+  console.error('First-admin setup failed:', error)
+}
 
 app.listen(port, () => {
   console.log(`Server is running on http://localhost:${port}`)
