@@ -3,23 +3,24 @@ import * as React from "react"
 import { useTable, type ColumnDef, type SortingState } from "@tanstack/react-table"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { features, type DataTableFeatures } from "./data-table-features"
-import type { Ticket, TicketStatus } from "@/types/ticket"
+import type { TicketStatus } from "@/types/ticket"
+import { ticketStatusLabels } from "@/helpers/ticketStatusLabels"
 
 const NON_NAVIGABLE_COLUMNS = new Set(["select", "actions"])
 
 const GROUPS: { label: string; statuses: TicketStatus[] }[] = [
-    { label: "Open", statuses: ["new", "open"] },
-    { label: "Pending", statuses: ["pending"] },
-    { label: "On-hold", statuses: ["on-hold"] },
+    { label: "New and in progress", statuses: ["new", "open"] },
+    { label: ticketStatusLabels.pending, statuses: ["pending"] },
+    { label: ticketStatusLabels["on-hold"], statuses: ["on-hold"] },
 ]
 
-interface Props {
-    columns: ColumnDef<DataTableFeatures, Ticket>[]
-    data: Ticket[]
-    onRowClick?: (ticket: Ticket) => void
+interface Props<TData extends { status: TicketStatus }> {
+    columns: ColumnDef<DataTableFeatures, TData>[]
+    data: TData[]
+    onRowClick?: (ticket: TData) => void
 }
 
-export function GroupedDataTable({ columns, data, onRowClick }: Props) {
+export function GroupedDataTable<TData extends { status: TicketStatus }>({ columns, data, onRowClick }: Props<TData>) {
     const [sorting, setSorting] = React.useState<SortingState>([{ id: "createdAt", desc: true }])
     const [rowSelection, setRowSelection] = React.useState({})
     const table = useTable({

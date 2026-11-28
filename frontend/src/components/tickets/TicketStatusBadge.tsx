@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge"
 import type { TicketStatus } from "@/types/ticket"
+import { ticketStatusLabels } from "@/helpers/ticketStatusLabels"
 
 type DisplayTicketStatus = TicketStatus | "on-hold"
 
@@ -18,9 +19,7 @@ interface TicketStatusBadgeProps {
 
 export function TicketStatusBadge({ status }: TicketStatusBadgeProps) {
   const normalizedStatus = status.toLowerCase().replaceAll("_", "-") as DisplayTicketStatus
-  const label = normalizedStatus === "on-hold"
-    ? "On-hold"
-    : normalizedStatus.charAt(0).toUpperCase() + normalizedStatus.slice(1)
+  const label = ticketStatusLabels[normalizedStatus] ?? normalizedStatus
 
   return (
     <Badge variant="outline" className={statusStyles[normalizedStatus]}>

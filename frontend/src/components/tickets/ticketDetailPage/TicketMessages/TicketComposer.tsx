@@ -18,17 +18,9 @@ import {
 import type { TicketStatus } from "@/types/ticket"
 import type { TicketMessageDraft } from "@/types/ticketMessage"
 import { TicketEditorToolbar } from "./TicketEditorToolbar"
+import { ticketStatusLabels as statusLabels } from "@/helpers/ticketStatusLabels"
 
-const ticketStatuses: TicketStatus[] = ["open", "new", "pending", "on-hold", "solved", "closed"]
-
-const statusLabels: Record<TicketStatus, string> = {
-	open: "Open",
-	new: "New",
-	pending: "Pending",
-	"on-hold": "On-Hold",
-	solved: "Solved",
-	closed: "Closed",
-}
+const ticketStatuses: TicketStatus[] = ["new", "open", "pending", "on-hold", "solved", "closed"]
 
 interface TicketComposerProps {
 	ticket: Ticket

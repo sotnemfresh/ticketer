@@ -1,9 +1,6 @@
 "use client"
 
 import {
-    BadgeCheckIcon,
-    BellIcon,
-    CreditCardIcon,
     LogOutIcon,
 } from "lucide-react"
 import { DropdownMenuLabel } from "@/components/ui/dropdown-menu"
