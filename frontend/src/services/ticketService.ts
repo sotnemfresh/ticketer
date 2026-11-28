@@ -65,10 +65,10 @@ async function postTicket(data: CreateTicketData): Promise<Ticket> {
     })
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(error.message || 'Something went wrong while creating the ticket')
+      throw new Error(error.message || 'Something went wrong while creating the ticket', { cause: error })
     }
 
-    throw new Error('Something went wrong while creating the ticket')
+    throw new Error('Something went wrong while creating the ticket', { cause: error })
   }
 }
 
@@ -85,10 +85,10 @@ async function postTicketUpdate({ ticketId, ...data }: UpdateTicketData): Promis
     })
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(error.message || 'Something went wrong while updating the ticket')
+      throw new Error(error.message || 'Something went wrong while updating the ticket', { cause: error })
     }
 
-    throw new Error('Something went wrong while updating the ticket')
+    throw new Error('Something went wrong while updating the ticket', { cause: error })
   }
 }
 

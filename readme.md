@@ -42,11 +42,23 @@ Run each step from the repository root. Steps 4 and 5 run in separate terminals.
 
 Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env`. In `backend/.env`:
 
-- set a long random `SESSION_SECRET` (without it, a random secret is used and everyone is signed out on each restart);
+- replace the placeholder database password in `POSTGRES_PASSWORD`, `DATABASE_URL` and `TEST_DATABASE_URL` (all three must match) **before the first `docker compose up`**;
+- set `SESSION_SECRET` to a long random value, for example the output of `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` (without it, a random secret is used and everyone is signed out on each restart);
 - set `ADMIN_EMAIL` (and optionally `ADMIN_PASSWORD`) for the first admin account, see below;
 - keep `EMAIL_INTEGRATION_ENABLED=false`.
 
-Never commit `.env` files.
+Never commit `.env` files. If `backend/.env` has no `POSTGRES_*` values, `docker-compose.yml` falls back to development defaults; do not rely on those outside a developer machine.
+
+#### Changing the database password later
+
+PostgreSQL stores the password when the data volume is first created, so editing `.env` alone is not enough for an existing database:
+
+```bash
+cd backend
+docker compose exec postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD '<new-password>';"
+```
+
+Then put the same new password into `POSTGRES_PASSWORD`, `DATABASE_URL` and `TEST_DATABASE_URL` and restart the backend.
 
 ### 2) Start PostgreSQL
 
@@ -104,21 +116,46 @@ The Vite dev server listens on all interfaces, so other office computers can ope
 
 ## Tests
 
-From `backend/`:
+### Prerequisites
 
-| Command | What it does | Database |
-|---|---|---|
-| `npm test` | Unit tests (validation, history diff, access rules, email flag) | none |
-| `npm run test:api` | Drops and recreates the isolated test database, applies migrations, starts a test backend on port 3100 with a generated first admin, then runs the API tests, the existing database tests and the smoke test (full and read-only) | `TEST_DATABASE_URL` only |
-| `npm run test:smoke` | End-to-end smoke test / health check over HTTP | any (read-only by default) |
+- Installation steps 1–3 done (`npm ci` in `backend/`, `npx prisma generate`), PostgreSQL container running.
+- For the frontend checks: `npm ci` in `frontend/`.
+- `backend/.env` contains `TEST_DATABASE_URL` pointing to a database on the same server whose name ends with `_test` (default `ticketer_test`). The database does not need to exist; `npm run test:api` creates it. It must never point to the office database.
+- No `ADMIN_*` or test passwords are needed: the API test run generates a random admin password for the test database each time.
+- Email integration stays off (`EMAIL_INTEGRATION_ENABLED=false`); the test backend forces it off.
 
-`npm run test:api` requires `TEST_DATABASE_URL` (see `backend/.env.example`). The database name must end with `_test` and differ from `DATABASE_URL`; otherwise the run is refused. Write tests never use the office database or fixed credentials.
+### Commands and expected results
 
-The smoke test needs `BASE_URL`, `SMOKE_EMAIL` and `SMOKE_PASSWORD` (an agent or admin account; search needs one of these roles). By default it only reads (login, current user, ticket list, search, logout), so it is safe against the live system and can later be scheduled as a health check (for example with cron or Windows Task Scheduler). It prints PASS/FAIL per step with timings and exits with code 0 or 1. `SMOKE_MODE=full` also creates a client and a marked `[SMOKE-TEST]` ticket, changes its status, checks the list and history, and closes the ticket; it requires `ALLOW_WRITE_TESTS=1` and is meant for the test database only.
+| Folder | Command | What it checks | Expected result |
+|---|---|---|---|
+| `backend/` | `npm test` | Unit tests: input validation, history diff, staff-only login rule, access middleware, email flag | `ℹ fail 0` (2 database tests are reported as skipped here; they run in `test:api`) |
+| `backend/` | `npm run test:api` | Drops and recreates the `_test` database, applies migrations, starts a test backend on port 3100 with a generated first admin, then runs the API tests, the existing database tests and the smoke test (full and read-only) | Summary lines all `PASS`, exit code 0 |
+| `backend/` | `npm run build` | TypeScript compile of the backend | exit code 0, no errors |
+| `frontend/` | `npm run build` | Type-check and production build of the frontend | `✓ built in …`, exit code 0 (a chunk-size warning is fine) |
+| `frontend/` | `npm run lint` | ESLint | known remaining findings are listed below; no new ones |
+| `backend/` | `npm run test:smoke` | End-to-end smoke test / health check over HTTP against a running backend | `RESULT: PASS (6/6 steps passed)`, exit code 0 |
+
+The API tests cover access control, staff-only login (including a client with an email address), phone-only clients, ticket creation with and without a valid client, the change history, one client with two project locations, the existing search and the disabled email features.
+
+If `npm run test:api` prints `Refusing to run`, check `TEST_DATABASE_URL`. If the test backend does not start, port 3100 may be in use (set `TEST_PORT`).
+
+### Smoke test against a running system
+
+The smoke test needs `BASE_URL`, `SMOKE_EMAIL` and `SMOKE_PASSWORD` of an agent or admin account (search needs one of these roles). By default it only reads (login, current user, ticket list, search, logout), so it is safe against the live system and can later be scheduled as a health check (for example with cron or Windows Task Scheduler). It prints PASS/FAIL per step with timings (a step slower than 2000 ms counts as a failure) and exits with code 0 or 1. `SMOKE_MODE=full` also creates a client and a marked `[SMOKE-TEST]` ticket, changes its status, checks the list and history, and closes the ticket; it requires `ALLOW_WRITE_TESTS=1` and is meant for the test database only.
 
 ```bash
-BASE_URL=http://localhost:3000 SMOKE_EMAIL=staff@example.com SMOKE_PASSWORD=... npm run test:smoke
+# bash
+BASE_URL=http://localhost:3000 SMOKE_EMAIL=staff@example.com SMOKE_PASSWORD='<password>' npm run test:smoke
 ```
+
+```powershell
+# PowerShell
+$env:BASE_URL='http://localhost:3000'; $env:SMOKE_EMAIL='staff@example.com'; $env:SMOKE_PASSWORD='<password>'; npm run test:smoke
+```
+
+### Known lint findings
+
+`npm run lint` still reports findings in generated UI components and hooks (`react-refresh/only-export-components` in `components/ui/*`, `theme-provider.tsx`, `TicketDraftContext.tsx`; `react-hooks/set-state-in-effect` in `hooks/use-mobile.ts`). Fixing them would mean moving exports into new files or rewriting the hook, so they are left as they are. The production build does not run the linter.
 
 ## Backup and restore
 

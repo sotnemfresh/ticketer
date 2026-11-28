@@ -2,15 +2,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Card, CardHeader, CardContent } from "@/components/ui/card"
 import type { TicketMessage } from "@/types/ticketMessage"
 import { TicketMessageBody } from "./TicketMessageBody"
-
-function getInitials(name: string) {
-    return name
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((part) => part[0]?.toUpperCase())
-        .join("")
-}
+import { getInitials } from "@/helpers/getInitials"
 
 export function TicketMessageItem({ message }: { message: TicketMessage }) {
     const name = message.authorName?.trim() || message.authorEmail || "Unknown author"

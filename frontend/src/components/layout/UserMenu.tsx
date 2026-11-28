@@ -7,7 +7,6 @@ import { DropdownMenuLabel } from "@/components/ui/dropdown-menu"
 import {
     Avatar,
     AvatarFallback,
-    AvatarImage,
 } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -20,15 +19,16 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useLogout } from "@/hooks/useLogout"
 import { useCurrentUser } from "@/hooks/useCurrentUser"
+import { getInitials } from "@/helpers/getInitials"
 
 export function UserMenu() {
     const { data: currentUser } = useCurrentUser();
     const logoutMutation = useLogout();
+    const initials = getInitials(currentUser?.name ?? "") || "?"
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="rounded-full"><Avatar>
-                <AvatarImage src="https://github.com/sotnemfresh.png" alt="sotnemfresh" />
-                <AvatarFallback>SF</AvatarFallback>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="rounded-full" aria-label="User menu"><Avatar>
+                <AvatarFallback>{initials}</AvatarFallback>
             </Avatar></Button>} />
             <DropdownMenuContent align="end" className="w-64">
                 <DropdownMenuGroup>
@@ -36,8 +36,7 @@ export function UserMenu() {
                     <DropdownMenuLabel>
                         <div className="flex items-center gap-3 py-1">
                             <Avatar>
-                                <AvatarImage src="https://github.com/sotnemfresh.png" alt="sotnemfresh" />
-                                <AvatarFallback>SF</AvatarFallback>
+                                <AvatarFallback>{initials}</AvatarFallback>
                             </Avatar>
                             <div className="flex min-w-0 flex-col gap-1">
                                 <span className="text-sm font-medium leading-none text-foreground">{currentUser?.name}</span>
