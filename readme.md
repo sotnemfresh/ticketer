@@ -1,140 +1,181 @@
 # Ticketer
 
-Internal ticketing system prototype for an architecture office, built with React, Node.js, and TypeScript.
+Internal project and ticket tracker for an architecture office, built with React, Node.js, TypeScript and PostgreSQL. Version 1 is the version submitted as a school final project.
 
-> **Project status:** In active development (school final project candidate).  
-> This repository currently focuses on core ticket workflows, authentication, and email-linked ticket communication.
+## What v1 does
 
-## Why this project
-
-This project started as a school final project idea: building a practical internal system for handling project-related tasks in an architecture office.
-
-The main problem it addresses is fragmented task tracking (notes, chat fragments, memory-based follow-up).  
-Ticketer aims to centralize that workflow through structured tickets, assignment, status tracking, and communication history.
-
-## Current direction
-
-The original concept has evolved during development.  
-In particular, email handling is now being integrated using **Microsoft Graph** so ticket communication can be synchronized with mailbox workflows.
-
-## Current implementation (work in progress)
-
-- Session-based authentication
-- Ticket CRUD foundations
-- Ticket status and priority handling
-- Requester/assignee relationships
-- Ticket messages and message history
-- Global ticket search
-- PostgreSQL with Prisma schema and migrations
-- Microsoft Graph integration for inbound and outbound email
-
-## Known limitations
-
-- **Inbound processing:** A message-processing failure can stop the current batch and prevent the poller from advancing. Permanent failures need a durable retry or quarantine strategy.
-- **Email authorization:** Message-ID matches currently help correlate messages to tickets but should not, by themselves, authorize a sender to participate in or modify a ticket. The policy for forwarded threads and new participants still needs to be defined.
-- **Attachments:** Duplicate-file handling can lose the association between an attachment and later messages. Generated attachment URLs also need an authorized serving endpoint.
-- **Microsoft Graph reliability:** Requests need bounded timeouts and operation-aware retry/throttling handling. Attachment-list pagination also needs to be handled.
-- **Ticket reopening:** The intended rule for reopening tickets needs to be clarified and tested, particularly for replies from agents versus customers.
-
-## Planned / remaining work
-
-### Email and ticket reliability
-
-- [ ] Make inbound email processing resilient to malformed or permanently failing messages
-- [ ] Define and enforce who may participate in a ticket email thread
-- [ ] Add ticket-message attachments, including reliable message associations and authorized downloads
-- [ ] Link emails from other workers in the same organization or email domain, with clear participation rules
-- [ ] Add Microsoft Graph timeouts, appropriate retry handling, and attachment pagination
-- [ ] Complete end-to-end email workflow testing, including failure and recovery cases
-
-### Ticket workflow and history
-
-- [ ] Add ticket follower notifications
-- [ ] Add a ticket-closing and archiving workflow
-- [ ] Define and test when replies reopen a ticket, including the behavior for customer and agent replies
-- [ ] Add a history view showing who made changes to a ticket
-- [ ] Improve message display: show each message in a card and show who each email was sent to
-- [ ] Add a way to view the original email, with the intended light background and colored text
-
-### Users, organizations, and navigation
-
-- [ ] Build a dedicated user page
-- [ ] Build an admin page
-- [ ] Add organizations as a separate entity with unique IDs and an organization page
-- [ ] Add navigable tabs for open tickets, search, and users
-- [ ] Add keyboard shortcuts for navigating the website and managing tickets
+- Staff sign in with email and password (session cookie, valid for 30 days). Only staff accounts can sign in.
+- Each ticket is a project or request:
+  - **Client** (requester): a contact record with name, phone, email and contact address. Clients cannot sign in. A phone-only client without email is allowed.
+  - **Assignee**: the staff member currently handling the ticket.
+  - **Project location**: the site address of this project (separate from the client's contact address).
+  - Subject, description, status, priority and internal notes with author and time.
+- Statuses: New, In progress, With client, At local government, Done, Closed.
+- **History** button on a ticket: who changed which field, when, old and new value. Saved in the same database transaction as the change.
+- Views (your unsolved, unassigned, open and assigned, all active) and global search.
+- Nothing is deleted through the app; closing a ticket is a status change.
+- Email integration (Microsoft Graph) exists in the code but is **disabled by default** in v1 (see [Email integration](#email-integration-disabled-in-v1)).
 
 ## Tech stack
 
-- **Frontend:** React, TypeScript, Vite
-- **Backend:** Node.js, Express, TypeScript
-- **Database:** PostgreSQL
-- **ORM:** Prisma
-- **Email integration:** Microsoft Graph
-- **Local infrastructure:** Docker Compose
-- **Version control:** Git (Conventional Commits style in use)
+- **Frontend:** React, TypeScript, Vite, TanStack Query, shadcn/ui
+- **Backend:** Node.js, Express, TypeScript, express-session, Argon2
+- **Database:** PostgreSQL with Prisma ORM and migrations
+- **Local infrastructure:** Docker Compose (PostgreSQL)
+- **Tests:** Node.js built-in test runner (via tsx), plain Node smoke script
 
 ## Repository structure
 
 - `frontend/` — React client
-- `backend/` — Express API, Prisma schema/migrations, mail services
+- `backend/` — Express API, Prisma schema and migrations, scripts and tests
+  - `backend/scripts/` — staff account CLI and test runner
+  - `backend/tests/api/` — API tests (isolated test database)
+  - `backend/tests/smoke/` — end-to-end smoke test / health check
 
-## Local development
+## Installation (fresh checkout)
 
-### Environment setup
+Requirements: Node.js 20 or newer (tested with 24), npm, Docker with Docker Compose, Git.
 
-Copy `backend/.env.example` to `backend/.env` and
-`frontend/.env.example` to `frontend/.env`.
+Run each step from the repository root. Steps 4 and 5 run in separate terminals.
 
-Set a long, random `SESSION_SECRET` in the backend environment.
-Supply your Microsoft Graph credentials to enable email integration.
+### 1) Configure environment
 
-The default setup uses PostgreSQL on port 5432, the backend on
-port 3000, and frontend API requests through Vite's `/api` proxy.
+Copy `backend/.env.example` to `backend/.env` and `frontend/.env.example` to `frontend/.env`. In `backend/.env`:
 
-Never commit your `.env` files.
+- replace the placeholder database password in `POSTGRES_PASSWORD`, `DATABASE_URL` and `TEST_DATABASE_URL` (all three must match) **before the first `docker compose up`**;
+- set `SESSION_SECRET` to a long random value, for example the output of `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` (without it, a random secret is used and everyone is signed out on each restart);
+- set `ADMIN_EMAIL` (and optionally `ADMIN_PASSWORD`) for the first admin account, see below;
+- keep `EMAIL_INTEGRATION_ENABLED=false`.
 
-If you change the backend port, update backend `PORT` and frontend
-`API_PROXY_TARGET` to match.
+Never commit `.env` files. If `backend/.env` has no `POSTGRES_*` values, `docker-compose.yml` falls back to development defaults; do not rely on those outside a developer machine.
 
-For direct browser-to-backend requests, set backend `CORS_ORIGIN`
-to the frontend's exact origin.
+#### Changing the database password later
 
-Restart the relevant services after changing environment variables.
+PostgreSQL stores the password when the data volume is first created, so editing `.env` alone is not enough for an existing database:
 
-Vite's `/api` proxy is development-only. Production hosting needs
-a reverse proxy for `/api`, or an absolute `VITE_API_URL` supplied
-when building the frontend.
+```bash
+cd backend
+docker compose exec postgres psql -U postgres -c "ALTER USER postgres WITH PASSWORD '<new-password>';"
+```
 
-Run each section below in a separate terminal, starting from the
-repository root.
+Then put the same new password into `POSTGRES_PASSWORD`, `DATABASE_URL` and `TEST_DATABASE_URL` and restart the backend.
 
-### 1) Start PostgreSQL (Docker)
+### 2) Start PostgreSQL
 
 ```bash
 cd backend
 docker compose up -d
 ```
 
-### 2) Run backend
+### 3) Install the backend and create the database tables
 
 ```bash
 cd backend
-npm install
+npm ci
 npx prisma migrate deploy
 npx prisma generate
+```
+
+### 4) Run the backend
+
+```bash
+cd backend
 npm run dev
 ```
 
-### 3) Run frontend
+### 5) Run the frontend
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-## Database workflow (Prisma)
+Open http://localhost:5173 and sign in with the first admin account.
+
+### First admin account
+
+When the backend starts and the database has **no users at all**, it creates an admin account from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. If `ADMIN_PASSWORD` is empty, a password is generated and printed **once** in the backend console; store it safely. If `ADMIN_EMAIL` is empty, nothing is created and a warning is printed. There is no built-in default password.
+
+### Staff accounts
+
+Only administrators provision staff accounts. In v1 this is done on the server with the CLI (or with the admin-only `POST /api/users` API):
+
+```bash
+cd backend
+npm run user:create -- --name "Staff Member" --email staff@example.com --role agent
+```
+
+Roles: `admin`, `agent` (normal staff), `viewer` (read-only). The password comes from the `NEW_USER_PASSWORD` environment variable; otherwise one is generated and printed once. Passwords need at least 10 characters.
+
+Clients are not accounts: staff create and edit client contacts in the ticket screens ("New client", "Add client", "Edit contact"). Clients can never sign in, even if they have an email address.
+
+## Use in the office network
+
+The Vite dev server listens on all interfaces, so other office computers can open `http://<server-ip>:5173`. For a permanent setup, build the frontend (`npm run build` in `frontend/`) and the backend (`npm run build`, then `npm start` in `backend/`), and serve `frontend/dist` behind a reverse proxy that forwards `/api` to the backend (or build the frontend with an absolute `VITE_API_URL`). The Vite `/api` proxy is for development only. The app is intended for the internal network only; use HTTPS if it is ever exposed outside the office.
+
+## Tests
+
+### Prerequisites
+
+- Installation steps 1–3 done (`npm ci` in `backend/`, `npx prisma generate`), PostgreSQL container running.
+- For the frontend checks: `npm ci` in `frontend/`.
+- `backend/.env` contains `TEST_DATABASE_URL` pointing to a database on the same server whose name ends with `_test` (default `ticketer_test`). The database does not need to exist; `npm run test:api` creates it. It must never point to the office database.
+- No `ADMIN_*` or test passwords are needed: the API test run generates a random admin password for the test database each time.
+- Email integration stays off (`EMAIL_INTEGRATION_ENABLED=false`); the test backend forces it off.
+
+### Commands and expected results
+
+| Folder | Command | What it checks | Expected result |
+|---|---|---|---|
+| `backend/` | `npm test` | Unit tests: input validation, history diff, staff-only login rule, access middleware, email flag | `ℹ fail 0` (2 database tests are reported as skipped here; they run in `test:api`) |
+| `backend/` | `npm run test:api` | Drops and recreates the `_test` database, applies migrations, starts a test backend on port 3100 with a generated first admin, then runs the API tests, the existing database tests and the smoke test (full and read-only) | Summary lines all `PASS`, exit code 0 |
+| `backend/` | `npm run build` | TypeScript compile of the backend | exit code 0, no errors |
+| `frontend/` | `npm run build` | Type-check and production build of the frontend | `✓ built in …`, exit code 0 (a chunk-size warning is fine) |
+| `frontend/` | `npm run lint` | ESLint | known remaining findings are listed below; no new ones |
+| `backend/` | `npm run test:smoke` | End-to-end smoke test / health check over HTTP against a running backend | `RESULT: PASS (6/6 steps passed)`, exit code 0 |
+
+The API tests cover access control, staff-only login (including a client with an email address), phone-only clients, ticket creation with and without a valid client, the change history, one client with two project locations, the existing search and the disabled email features.
+
+If `npm run test:api` prints `Refusing to run`, check `TEST_DATABASE_URL`. If the test backend does not start, port 3100 may be in use (set `TEST_PORT`).
+
+### Smoke test against a running system
+
+The smoke test needs `BASE_URL`, `SMOKE_EMAIL` and `SMOKE_PASSWORD` of an agent or admin account (search needs one of these roles). By default it only reads (login, current user, ticket list, search, logout), so it is safe against the live system and can later be scheduled as a health check (for example with cron or Windows Task Scheduler). It prints PASS/FAIL per step with timings (a step slower than 2000 ms counts as a failure) and exits with code 0 or 1. `SMOKE_MODE=full` also creates a client and a marked `[SMOKE-TEST]` ticket, changes its status, checks the list and history, and closes the ticket; it requires `ALLOW_WRITE_TESTS=1` and is meant for the test database only.
+
+```bash
+# bash
+BASE_URL=http://localhost:3000 SMOKE_EMAIL=staff@example.com SMOKE_PASSWORD='<password>' npm run test:smoke
+```
+
+```powershell
+# PowerShell
+$env:BASE_URL='http://localhost:3000'; $env:SMOKE_EMAIL='staff@example.com'; $env:SMOKE_PASSWORD='<password>'; npm run test:smoke
+```
+
+### Known lint findings
+
+`npm run lint` still reports findings in generated UI components and hooks (`react-refresh/only-export-components` in `components/ui/*`, `theme-provider.tsx`, `TicketDraftContext.tsx`; `react-hooks/set-state-in-effect` in `hooks/use-mobile.ts`). Fixing them would mean moving exports into new files or rewriting the hook, so they are left as they are. The production build does not run the linter.
+
+## Backup and restore
+
+Make a backup at least monthly (more often is better) and keep copies outside the server:
+
+```bash
+docker compose exec postgres pg_dump -U postgres -d ticketer -f /tmp/ticketer-backup.sql
+docker compose cp postgres:/tmp/ticketer-backup.sql ./ticketer-backup-YYYY-MM-DD.sql
+```
+
+Restore into an empty database (stop the backend first):
+
+```bash
+docker compose cp ./ticketer-backup-YYYY-MM-DD.sql postgres:/tmp/restore.sql
+docker compose exec postgres psql -U postgres -d ticketer -f /tmp/restore.sql
+```
+
+Test a restore on a spare machine from time to time. Project files stay in SharePoint; tickets only hold links in notes.
+
+## Database workflow (Prisma, development)
 
 From `backend/`:
 
@@ -144,13 +185,30 @@ npx prisma generate
 npx prisma studio --config ./prisma.config.ts
 ```
 
-If you need a full reset in development:
+The search indexes in `prisma/migrations/2026110*_ticket_search_*` are written by hand; review generated migrations so they do not drop them.
 
-```bash
-npx prisma migrate reset
-```
+## Email integration (disabled in v1)
 
-## Notes
+Inbound and outbound email through Microsoft Graph is implemented but detached in v1: the mail poller and outbound worker do not start, the composer hides "Public reply", To and CC, and the API rejects public replies, CC changes and delivery retries.
 
-- This is not production-ready yet.
-- Some architecture and naming decisions are still being refined as features evolve.
+To re-enable it:
+
+1. Set `EMAIL_INTEGRATION_ENABLED=true` in `backend/.env` and `VITE_EMAIL_INTEGRATION_ENABLED=true` in `frontend/.env`.
+2. Fill in `GRAPH_TENANT_ID`, `GRAPH_CLIENT_ID` and `GRAPH_CLIENT_SECRET` (an Entra ID app registration limited to the support mailbox).
+3. Create or update the `MailboxSettings` row (id 1) with `mailboxAddress` and `enabled = true`.
+4. Restart the backend and frontend.
+
+Known limitations to solve before using it:
+
+- A message-processing failure can stop the inbound batch; permanent failures need a retry or quarantine strategy.
+- Message-ID matches should not by themselves authorize a sender to take part in a ticket.
+- Attachment associations and an authorized download endpoint are unfinished; attachment-list pagination is missing.
+- Reopening rules for replies need to be defined and tested.
+- Clients without an email address cannot receive public replies.
+
+## Known limitations of v1
+
+- Sessions are kept in server memory: a backend restart signs everyone out.
+- No Users admin page; staff accounts are created with the CLI or admin API.
+- No login rate limiting; intended for the office network only.
+- Not production-hardened (HTTPS, reverse proxy and monitoring are left to deployment).

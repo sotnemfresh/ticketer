@@ -1,14 +1,14 @@
 import { useState } from "react"
 import { toast } from "@/components/ui/toast"
-import { useCurrentUser } from "@/hooks/useCurrentUser"
 import { useCreateTicket } from "@/services/ticketService"
 import { useUsers } from "@/services/userService"
+import { useClients } from "@/services/clientService"
 import { TicketCreation } from "./ticketCreation"
 
 export function TicketCreationContainer() {
   const [open, setOpen] = useState(false)
   const usersQuery = useUsers(open)
-  const { data: currentUser } = useCurrentUser()
+  const clientsQuery = useClients(open)
   const createTicket = useCreateTicket()
 
   async function handleCreate(data: Parameters<typeof createTicket.mutateAsync>[0]) {
@@ -28,10 +28,13 @@ export function TicketCreationContainer() {
       open={open}
       onOpenChange={setOpen}
       users={usersQuery.data ?? []}
-      currentUserId={currentUser?.id}
-      isLoadingUsers={usersQuery.isLoading}
-      usersError={usersQuery.isError}
-      onRetryUsers={() => { void usersQuery.refetch() }}
+      clients={clientsQuery.data ?? []}
+      isLoadingUsers={usersQuery.isLoading || clientsQuery.isLoading}
+      usersError={usersQuery.isError || clientsQuery.isError}
+      onRetryUsers={() => {
+        void usersQuery.refetch()
+        void clientsQuery.refetch()
+      }}
       isCreating={createTicket.isPending}
       onCreate={handleCreate}
     />

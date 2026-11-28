@@ -61,7 +61,7 @@ export function TicketReplyRecipients({ ticket, disabled = false, children }: Ti
         }
     }
     for (const user of users) {
-        const email = normalizeEmail(user.email)
+        const email = normalizeEmail(user.email ?? "")
         if (email && email !== requesterEmail) optionsByEmail.set(email, { email, name: user.name })
     }
     const selectedEmails = [...new Set(ccEmails.map(normalizeEmail))]
@@ -105,7 +105,7 @@ export function TicketReplyRecipients({ ticket, disabled = false, children }: Ti
                                 }
                             }}
                         >
-                            <span className="min-w-0 wrap-break-word" title={requester?.email}>{requester?.name || "Select requester"}</span>
+                            <span className="min-w-0 wrap-break-word" title={requester?.email ?? undefined}>{requester?.name || "Select requester"}</span>
                             <Pencil />
                         </Button>
                     </div>

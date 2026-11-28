@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express'
-import { createTicket, getAllTickets, getTicketById, getTicketMessages, submitTicketUpdate } from '../services/ticketService.js'
+import { createTicket, getAllTickets, getTicketById, getTicketHistory, getTicketMessages, submitTicketUpdate } from '../services/ticketService.js'
 import type { CreateTicketBody, SubmitTicketUpdateBody } from '../types/ticket.js'
 import { requireAuth } from '../middleware/requireAuth.js'
 import { requestDeliveryRetry } from '../services/mail/outboundMailService.js'
+import { isEmailIntegrationEnabled } from '../config/features.js'
 
 export const ticketRouter = Router()
 ticketRouter.use(requireAuth)
@@ -63,7 +64,23 @@ ticketRouter.get('/:ticketId/messages', async (req, res) => {
   }
 })
 
+/* Get the field change history of a ticket */
+ticketRouter.get('/:ticketId/history', async (req: Request, res: Response) => {
+  try {
+    const history = await getTicketHistory(req.params.ticketId)
+    return res.status(200).json(history)
+  } catch (error) {
+    const err = error as { status?: number; message?: string }
+    return res.status(err.status ?? 500).json({
+      message: err.status ? err.message : 'Something went wrong while fetching the ticket history',
+    })
+  }
+})
+
 ticketRouter.post('/:ticketId/messages/:messageId/retry', async (req: Request, res: Response) => {
+  if (!isEmailIntegrationEnabled()) {
+    return res.status(400).json({ message: 'Email integration is disabled' })
+  }
   try {
     const delivery = await requestDeliveryRetry(
       req.params.ticketId,

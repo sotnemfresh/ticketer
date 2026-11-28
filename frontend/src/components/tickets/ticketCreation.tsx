@@ -1,5 +1,5 @@
-import { useEffect, useState, type SubmitEvent } from "react"
-import { Plus } from "lucide-react"
+import { useState, type SubmitEvent } from "react"
+import { Plus, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
     Dialog,
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import {
     Combobox,
     ComboboxContent,
@@ -22,13 +23,14 @@ import {
 } from "@/components/ui/combobox"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { CreateTicketData } from "@/services/ticketService"
-import type { User } from "@/types/user"
+import { isStaffAssignee, type Client, type User } from "@/types/user"
+import { ClientFormDialog } from "./ClientFormDialog"
 
 interface TicketCreationProps {
     open: boolean
     onOpenChange: (open: boolean) => void
     users: User[]
-    currentUserId?: number
+    clients: Client[]
     isLoadingUsers: boolean
     usersError: boolean
     onRetryUsers: () => void
@@ -50,7 +52,7 @@ export function TicketCreation({
     open,
     onOpenChange,
     users,
-    currentUserId,
+    clients,
     isLoadingUsers,
     usersError,
     onRetryUsers,
@@ -58,21 +60,19 @@ export function TicketCreation({
     onCreate,
 }: TicketCreationProps) {
     const [subject, setSubject] = useState("")
+    const [description, setDescription] = useState("")
+    const [location, setLocation] = useState("")
     const [requesterId, setRequesterId] = useState<number | null>(null)
     const [assigneeId, setAssigneeId] = useState<number | null>(null)
     const [priority, setPriority] = useState<CreateTicketData["priority"]>("medium")
     const [requesterError, setRequesterError] = useState(false)
-    const requester = users.find((user) => user.id === requesterId) ?? null
-    const assigneeOptions: AssigneeOption[] = [unassignedAssignee, ...users]
+    const [clientDialogOpen, setClientDialogOpen] = useState(false)
+    const requester = clients.find((client) => client.id === requesterId) ?? null
+    const staff = users.filter(isStaffAssignee)
+    const assigneeOptions: AssigneeOption[] = [unassignedAssignee, ...staff]
     const assignee = assigneeId === null
         ? unassignedAssignee
-        : users.find((user) => user.id === assigneeId) ?? unassignedAssignee
-
-    useEffect(() => {
-        if (requesterId === null && currentUserId !== undefined) {
-            setRequesterId(currentUserId)
-        }
-    }, [currentUserId, requesterId])
+        : staff.find((user) => user.id === assigneeId) ?? unassignedAssignee
 
     async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
         event.preventDefault()
@@ -85,11 +85,16 @@ export function TicketCreation({
         try {
             await onCreate({
                 subject: subject.trim(),
+                description: description.trim() || undefined,
+                location: location.trim() || undefined,
                 priority,
                 requesterId,
                 assigneeId,
             })
             setSubject("")
+            setDescription("")
+            setLocation("")
+            setRequesterId(null)
             setAssigneeId(null)
             setPriority("medium")
             onOpenChange(false)
@@ -105,7 +110,7 @@ export function TicketCreation({
                 <form className="space-y-5" onSubmit={handleSubmit}>
                     <DialogHeader>
                         <DialogTitle>Create ticket</DialogTitle>
-                        <DialogDescription>Choose a requester, an optional assignee, and the ticket priority.</DialogDescription>
+                        <DialogDescription>Choose or create the client, add the project location, an optional assignee and the priority.</DialogDescription>
                     </DialogHeader>
                     <FieldGroup>
                         <Field>
@@ -113,32 +118,46 @@ export function TicketCreation({
                             <Input id="ticket-subject" autoFocus required maxLength={200} value={subject} onChange={(event) => setSubject(event.target.value)} />
                         </Field>
                         <Field>
-                            <FieldLabel htmlFor="ticket-requester">Requester</FieldLabel>
-                            <Combobox<User>
-                                items={users}
+                            <FieldLabel htmlFor="ticket-description">Description</FieldLabel>
+                            <Textarea id="ticket-description" maxLength={5000} value={description} onChange={(event) => setDescription(event.target.value)} />
+                        </Field>
+                        <Field>
+                            <div className="flex items-center justify-between gap-2">
+                                <FieldLabel htmlFor="ticket-requester">Client</FieldLabel>
+                                <Button type="button" variant="ghost" size="sm" onClick={() => setClientDialogOpen(true)}>
+                                    <UserPlus />
+                                    New client
+                                </Button>
+                            </div>
+                            <Combobox<Client>
+                                items={clients}
                                 value={requester}
-                                onValueChange={(user) => {
-                                    setRequesterId(user?.id ?? null)
+                                onValueChange={(client) => {
+                                    setRequesterId(client?.id ?? null)
                                     setRequesterError(false)
                                 }}
-                                itemToStringLabel={(user) => user.name}
-                                itemToStringValue={(user) => String(user.id)}
+                                itemToStringLabel={(client) => client.name}
+                                itemToStringValue={(client) => String(client.id)}
                             >
-                                <ComboboxInput id="ticket-requester" className="w-full" placeholder={isLoadingUsers ? "Loading users..." : "Search users"} disabled={isLoadingUsers || usersError} />
+                                <ComboboxInput id="ticket-requester" className="w-full" placeholder={isLoadingUsers ? "Loading clients..." : "Search clients"} disabled={isLoadingUsers || usersError} aria-invalid={requesterError} />
                                 <ComboboxContent>
-                                    <ComboboxEmpty>{isLoadingUsers ? "Loading users..." : "No users found."}</ComboboxEmpty>
+                                    <ComboboxEmpty>{isLoadingUsers ? "Loading clients..." : "No clients found."}</ComboboxEmpty>
                                     <ComboboxList>
-                                        {users.map((user) => <ComboboxItem key={user.id} value={user}>{user.name}</ComboboxItem>)}
+                                        {clients.map((client) => <ComboboxItem key={client.id} value={client}>{client.name}</ComboboxItem>)}
                                     </ComboboxList>
                                 </ComboboxContent>
                             </Combobox>
-                            {requesterError && <p className="text-sm text-destructive">Choose a requester.</p>}
+                            {requesterError && <p className="text-sm text-destructive">Choose or create a client.</p>}
                             {usersError && (
                                 <div role="alert" className="flex items-center justify-between gap-3 text-sm text-destructive">
-                                    <span>Could not load users.</span>
+                                    <span>Could not load clients and staff.</span>
                                     <Button type="button" variant="outline" size="sm" onClick={onRetryUsers}>Retry</Button>
                                 </div>
                             )}
+                        </Field>
+                        <Field>
+                            <FieldLabel htmlFor="ticket-location">Project location</FieldLabel>
+                            <Input id="ticket-location" maxLength={500} placeholder="Site address" value={location} onChange={(event) => setLocation(event.target.value)} />
                         </Field>
                         <Field>
                             <FieldLabel htmlFor="ticket-assignee">Assignee</FieldLabel>
@@ -149,12 +168,12 @@ export function TicketCreation({
                                 itemToStringLabel={(option) => option.name}
                                 itemToStringValue={(option) => option.id === null ? "unassigned" : String(option.id)}
                             >
-                                <ComboboxInput id="ticket-assignee" className="w-full" placeholder={isLoadingUsers ? "Loading users..." : "Search users or leave unassigned"} disabled={isLoadingUsers || usersError} showClear />
+                                <ComboboxInput id="ticket-assignee" className="w-full" placeholder={isLoadingUsers ? "Loading staff..." : "Search staff or leave unassigned"} disabled={isLoadingUsers || usersError} showClear />
                                 <ComboboxContent>
-                                    <ComboboxEmpty>{isLoadingUsers ? "Loading users..." : "No users found."}</ComboboxEmpty>
+                                    <ComboboxEmpty>{isLoadingUsers ? "Loading staff..." : "No staff found."}</ComboboxEmpty>
                                     <ComboboxList>
                                         <ComboboxItem value={unassignedAssignee}>Unassigned</ComboboxItem>
-                                        {users.map((user) => <ComboboxItem key={user.id} value={user}>{user.name}</ComboboxItem>)}
+                                        {staff.map((user) => <ComboboxItem key={user.id} value={user}>{user.name}</ComboboxItem>)}
                                     </ComboboxList>
                                 </ComboboxContent>
                             </Combobox>
@@ -181,11 +200,19 @@ export function TicketCreation({
                     </FieldGroup>
                     <DialogFooter>
                         <Button type="button" variant="outline" disabled={isCreating} onClick={() => onOpenChange(false)}>Cancel</Button>
-                        <Button type="submit" disabled={isCreating || isLoadingUsers || usersError || users.length === 0}>
+                        <Button type="submit" disabled={isCreating || isLoadingUsers || usersError}>
                             {isCreating ? "Creating..." : "Create ticket"}
                         </Button>
                     </DialogFooter>
                 </form>
+                <ClientFormDialog
+                    open={clientDialogOpen}
+                    onOpenChange={setClientDialogOpen}
+                    onSaved={(client) => {
+                        setRequesterId(client.id)
+                        setRequesterError(false)
+                    }}
+                />
             </DialogContent>
         </Dialog>
     )

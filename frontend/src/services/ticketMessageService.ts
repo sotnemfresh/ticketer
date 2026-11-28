@@ -55,7 +55,7 @@ async function getTicketMessages(ticketId: string): Promise<TicketMessage[]> {
       return []
     }
 
-    throw new Error('Failed to fetch ticket messages')
+    throw new Error('Failed to fetch ticket messages', { cause: error })
   }
 }
 
@@ -83,10 +83,10 @@ async function postTicketUpdate(data: SubmitTicketUpdateData): Promise<SubmitTic
     })
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(error.message || 'Something went wrong while submitting the ticket update')
+      throw new Error(error.message || 'Something went wrong while submitting the ticket update', { cause: error })
     }
 
-    throw new Error('Something went wrong while submitting the ticket update')
+    throw new Error('Something went wrong while submitting the ticket update', { cause: error })
   }
 }
 

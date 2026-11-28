@@ -3,16 +3,18 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import type { Ticket, TicketPriority, TicketStatus } from '../types/ticket'
+import type { Ticket, TicketHistoryEntry, TicketPriority, TicketStatus } from '../types/ticket'
 import { apiClient } from './apiClient'
 
 const TICKET_URL = '/tickets'
 
 export interface CreateTicketData {
   subject: string
+  description?: string
+  location?: string
   status?: TicketStatus
   priority: 'low' | 'medium' | 'high' | 'urgent'
-  requesterId?: number
+  requesterId: number
   assigneeId?: number | null
 }
 
@@ -63,10 +65,10 @@ async function postTicket(data: CreateTicketData): Promise<Ticket> {
     })
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(error.message || 'Something went wrong while creating the ticket')
+      throw new Error(error.message || 'Something went wrong while creating the ticket', { cause: error })
     }
 
-    throw new Error('Something went wrong while creating the ticket')
+    throw new Error('Something went wrong while creating the ticket', { cause: error })
   }
 }
 
@@ -83,10 +85,10 @@ async function postTicketUpdate({ ticketId, ...data }: UpdateTicketData): Promis
     })
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(error.message || 'Something went wrong while updating the ticket')
+      throw new Error(error.message || 'Something went wrong while updating the ticket', { cause: error })
     }
 
-    throw new Error('Something went wrong while updating the ticket')
+    throw new Error('Something went wrong while updating the ticket', { cause: error })
   }
 }
 
@@ -101,6 +103,22 @@ export function useTicket(ticketId: string) {
   return useQuery({
     queryKey: ['ticket', ticketId],
     queryFn: () => getTicketById(ticketId),
+  })
+}
+
+async function getTicketHistory(ticketId: string): Promise<TicketHistoryEntry[]> {
+  try {
+    return await apiClient(`${TICKET_URL}/${ticketId}/history`)
+  } catch {
+    throw new Error('Failed to fetch ticket history')
+  }
+}
+
+export function useTicketHistory(ticketId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['ticket', ticketId, 'history'],
+    queryFn: () => getTicketHistory(ticketId),
+    enabled,
   })
 }
 

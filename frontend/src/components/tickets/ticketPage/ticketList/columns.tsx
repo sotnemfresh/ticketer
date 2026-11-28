@@ -115,13 +115,13 @@ export const columns = columnHelper.columns([
   }),
   columnHelper.accessor("requester", {
     header: ({ column }) => {
-      if (!column.getCanSort()) return "Requester"
+      if (!column.getCanSort()) return "Client"
       return (
         <Button
           variant="ghost"
           onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
         >
-          Requester
+          Client
           <ArrowUpDown className="ml-2 h-4 w-4" />
         </Button>
       )

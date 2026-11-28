@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "nodemon",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "user:create": "tsx scripts/createUser.ts",
+    "test": "tsx --test \"src/**/*.test.ts\"",
+    "test:api": "node scripts/run-api-tests.mjs",
+    "test:smoke": "node tests/smoke/smoke.mjs"
   },
   "keywords": [],
   "author": "",

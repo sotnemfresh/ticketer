@@ -3,9 +3,10 @@ services:
     image: postgres:18.6
     restart: always
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: secret
-      POSTGRES_DB: ticketer
+      # Read from backend/.env; the fallbacks are for local development only.
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secret}
+      POSTGRES_DB: ${POSTGRES_DB:-ticketer}
     ports:
       - "5432:5432"
     volumes:

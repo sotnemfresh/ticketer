@@ -5,7 +5,7 @@ export interface TicketCcRecipient {
     user: {
         id: number
         name: string
-        email: string
+        email: string | null
     } | null
 }
 
@@ -36,6 +36,18 @@ export const priorityMap = {
   URGENT: 'URGENT',
 } as const
 
+export function parseStatus(value: unknown) {
+  return typeof value === 'string' && Object.hasOwn(statusMap, value)
+    ? statusMap[value as keyof typeof statusMap]
+    : undefined
+}
+
+export function parsePriority(value: unknown) {
+  return typeof value === 'string' && Object.hasOwn(priorityMap, value)
+    ? priorityMap[value as keyof typeof priorityMap]
+    : undefined
+}
+
 export type CreateTicketBody = {
   subject?: string
   description?: string
@@ -43,6 +55,7 @@ export type CreateTicketBody = {
   priority?: keyof typeof priorityMap
   requesterId?: number
   assigneeId?: number | null
+  location?: string | null
 }
 
 export type UpdateTicketBody = {
@@ -51,6 +64,7 @@ export type UpdateTicketBody = {
   priority?: keyof typeof priorityMap
   assigneeId?: number | null
   requesterId?: number
+  location?: string | null
   ccEmails?: string[]
 }
 

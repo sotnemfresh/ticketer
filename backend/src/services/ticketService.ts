@@ -1,12 +1,44 @@
 import { prisma } from '../lib/prisma.js'
 import { parseTicketId } from '../helpers/ticketId.js'
-import { parseUserId } from '../helpers/userId.js'
-import { statusMap, priorityMap, type CreateTicketBody, type SubmitTicketUpdateBody, type TicketCcRecipient } from '../types/ticket.js'
+import { parseOptionalText } from '../helpers/text.js'
+import { parsePriority, parseStatus, type CreateTicketBody, type SubmitTicketUpdateBody, type TicketCcRecipient } from '../types/ticket.js'
 import { MAX_HTML_LENGTH, sanitizeEmailHtml } from './mail/sanitizeHtml.js'
+import { isEmailIntegrationEnabled } from '../config/features.js'
+import { diffTicketSnapshots } from './tickets/ticketChanges.js'
 
 export type ServiceError = {
   status: number
   message: string
+}
+
+const personSelect = { id: true, name: true, email: true } as const
+const requesterSelect = { id: true, name: true, email: true, phone: true, address: true } as const
+
+async function assertClientRequester(value: unknown) {
+  if (value === undefined || value === null) {
+    throw { status: 400, message: 'A client (requesterId) is required' } satisfies ServiceError
+  }
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+    throw { status: 400, message: 'requesterId must be a number' } satisfies ServiceError
+  }
+  const user = await prisma.user.findUnique({ where: { id: value }, select: { role: true } })
+  if (!user) throw { status: 404, message: 'Requester not found' } satisfies ServiceError
+  if (user.role !== 'CUSTOMER') {
+    throw { status: 400, message: 'Requester must be a client contact, not a staff account' } satisfies ServiceError
+  }
+  return value
+}
+
+async function assertStaffAssignee(value: unknown) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+    throw { status: 400, message: 'assigneeId must be a number' } satisfies ServiceError
+  }
+  const user = await prisma.user.findUnique({ where: { id: value }, select: { role: true } })
+  if (!user) throw { status: 404, message: 'Assignee not found' } satisfies ServiceError
+  if (user.role !== 'ADMIN' && user.role !== 'AGENT') {
+    throw { status: 400, message: 'Assignee must be a staff member' } satisfies ServiceError
+  }
+  return value
 }
 
 const ccRecipientsRelation = {
@@ -46,8 +78,8 @@ function parseCcEmails(value: unknown): string[] {
 export async function getAllTickets() {
   return prisma.ticket.findMany({
     include: {
-      requester: { select: { id: true, name: true, email: true } },
-      assignee: { select: { id: true, name: true, email: true } },
+      requester: { select: personSelect },
+      assignee: { select: personSelect },
     },
   })
 }
@@ -66,10 +98,10 @@ export async function getTicketById(rawTicketId: string | string[]) {
     where: { id: result.ticketId },
     include: {
       requester: {
-        select: { id: true, name: true, email: true },
+        select: requesterSelect,
       },
       assignee: {
-        select: { id: true, name: true, email: true },
+        select: personSelect,
       },
       followers: ccRecipientsRelation,
     },
@@ -78,7 +110,7 @@ export async function getTicketById(rawTicketId: string | string[]) {
   return ticket ? toTicketResponse(ticket) : null
 }
 
-export async function createTicket(body: CreateTicketBody, loggedInUserId: number,) {
+export async function createTicket(body: CreateTicketBody, authorId: number) {
   const { subject, description, status, priority, requesterId, assigneeId } = body
 
   if (!subject?.trim()) {
@@ -88,8 +120,8 @@ export async function createTicket(body: CreateTicketBody, loggedInUserId: numbe
     } satisfies ServiceError
   }
 
-  const mappedStatus = status === undefined ? statusMap.NEW : statusMap[status]
-  const mappedPriority = priority === undefined ? priorityMap.MEDIUM : priorityMap[priority]
+  const mappedStatus = status === undefined ? 'NEW' : parseStatus(status)
+  const mappedPriority = priority === undefined ? 'MEDIUM' : parsePriority(priority)
 
   if (!mappedStatus || !mappedPriority) {
     throw {
@@ -98,45 +130,39 @@ export async function createTicket(body: CreateTicketBody, loggedInUserId: numbe
     } satisfies ServiceError
   }
 
-  const requesterResult = await parseUserId(requesterId ?? loggedInUserId)
-
-  if ('error' in requesterResult) {
-    throw {
-      status: requesterResult.error === 'User not found' ? 404 : 400,
-      message: requesterResult.error,
-    } satisfies ServiceError
-  }
-
+  const location = parseOptionalText(body.location, 'Location', 500)
+  const clientId = await assertClientRequester(requesterId)
   if (assigneeId !== undefined && assigneeId !== null) {
-    const assigneeResult = await parseUserId(assigneeId)
-    if ('error' in assigneeResult) {
-      throw {
-        status: assigneeResult.error === 'User not found' ? 404 : 400,
-        message: assigneeResult.error,
-      } satisfies ServiceError
-    }
+    await assertStaffAssignee(assigneeId)
   }
 
   try {
     const data = {
       subject: subject.trim(),
       ...(description?.trim() ? { description: description.trim() } : {}),
+      ...(location ? { location } : {}),
       status: mappedStatus,
       priority: mappedPriority,
       requester: {
-        connect: { id: requesterResult.userId },
+        connect: { id: clientId },
       },
       ...(assigneeId !== undefined && assigneeId !== null
         ? { assignee: { connect: { id: assigneeId } } }
         : {}),
     }
 
-    return await prisma.ticket.create({
-      data,
-      include: {
-        requester: { select: { id: true, name: true, email: true } },
-        assignee: { select: { id: true, name: true, email: true } },
-      },
+    return await prisma.$transaction(async (transaction) => {
+      const ticket = await transaction.ticket.create({
+        data,
+        include: {
+          requester: { select: requesterSelect },
+          assignee: { select: personSelect },
+        },
+      })
+      await transaction.ticketChange.create({
+        data: { ticketId: ticket.id, userId: authorId, field: 'created', newValue: ticket.subject },
+      })
+      return ticket
     })
   } catch {
     throw {
@@ -144,6 +170,30 @@ export async function createTicket(body: CreateTicketBody, loggedInUserId: numbe
       message: 'Something went wrong while creating the ticket',
     } satisfies ServiceError
   }
+}
+
+export async function getTicketHistory(rawTicketId: string | string[]) {
+  const result = await parseTicketId(rawTicketId)
+
+  if ('error' in result) {
+    throw {
+      status: result.error === 'Ticket not found' ? 404 : 400,
+      message: result.error,
+    } satisfies ServiceError
+  }
+
+  return prisma.ticketChange.findMany({
+    where: { ticketId: result.ticketId },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: {
+      id: true,
+      field: true,
+      oldValue: true,
+      newValue: true,
+      createdAt: true,
+      user: { select: { id: true, name: true } },
+    },
+  })
 }
 
 export async function getTicketMessages(rawTicketId: string | string[]) {
@@ -223,6 +273,10 @@ export async function submitTicketUpdate(
     throw { status: 400, message: 'Invalid message type' } satisfies ServiceError
   }
 
+  if (!isEmailIntegrationEnabled() && (body.messageType === 'OUTBOUND' || changes.ccEmails !== undefined)) {
+    throw { status: 400, message: 'Email integration is disabled' } satisfies ServiceError
+  }
+
   const messageBody = body.message?.trim()
   let messageHtml: string | null = null
   if (messageBody) {
@@ -246,7 +300,7 @@ export async function submitTicketUpdate(
   }
 
   if (status !== undefined) {
-    const mappedStatus = statusMap[status]
+    const mappedStatus = parseStatus(status)
     if (!mappedStatus) {
       throw { status: 400, message: 'Invalid status value' } satisfies ServiceError
     }
@@ -255,7 +309,7 @@ export async function submitTicketUpdate(
   }
 
   if (priority !== undefined) {
-    const mappedPriority = priorityMap[priority]
+    const mappedPriority = parsePriority(priority)
     if (!mappedPriority) {
       throw { status: 400, message: 'Invalid priority value' } satisfies ServiceError
     }
@@ -263,29 +317,20 @@ export async function submitTicketUpdate(
   }
 
   if (requesterId !== undefined) {
-    const requesterResult = await parseUserId(requesterId)
-    if ('error' in requesterResult) {
-      throw {
-        status: requesterResult.error === 'User not found' ? 404 : 400,
-        message: requesterResult.error,
-      } satisfies ServiceError
-    }
-    ticketData.requester = { connect: { id: requesterId } }
+    ticketData.requester = { connect: { id: await assertClientRequester(requesterId) } }
   }
 
   if (assigneeId !== undefined) {
     if (assigneeId === null) {
       ticketData.assignee = { disconnect: true }
     } else {
-      const assigneeResult = await parseUserId(assigneeId)
-      if ('error' in assigneeResult) {
-        throw {
-          status: assigneeResult.error === 'User not found' ? 404 : 400,
-          message: assigneeResult.error,
-        } satisfies ServiceError
-      }
-      ticketData.assignee = { connect: { id: assigneeId } }
+      ticketData.assignee = { connect: { id: await assertStaffAssignee(assigneeId) } }
     }
+  }
+
+  const location = parseOptionalText(changes.location, 'Location', 500)
+  if (location !== undefined) {
+    ticketData.location = location
   }
 
   if (Object.keys(ticketData).length === 0 && !messageBody && requestedCcEmails === undefined) {
@@ -312,21 +357,40 @@ export async function submitTicketUpdate(
         }
       }
 
+      const before = await transaction.ticket.findUniqueOrThrow({
+        where: { id: result.ticketId },
+        select: {
+          subject: true,
+          status: true,
+          priority: true,
+          location: true,
+          requester: { select: { id: true, name: true } },
+          assignee: { select: { id: true, name: true } },
+        },
+      })
+
       let ticket = await transaction.ticket.update({
         where: { id: result.ticketId },
         data: ticketData,
         include: {
-          requester: { select: { id: true, name: true, email: true } },
-          assignee: { select: { id: true, name: true, email: true } },
+          requester: { select: requesterSelect },
+          assignee: { select: personSelect },
           followers: ccRecipientsRelation,
         },
       })
+
+      const fieldChanges = diffTicketSnapshots(before, ticket)
+      if (fieldChanges.length > 0) {
+        await transaction.ticketChange.createMany({
+          data: fieldChanges.map((change) => ({ ...change, ticketId: ticket.id, userId: authorId })),
+        })
+      }
 
       const settings = requestedCcEmails !== undefined || body.messageType === 'OUTBOUND'
         ? await transaction.mailboxSettings.findUnique({ where: { id: 1 } })
         : null
       if (requestedCcEmails !== undefined) {
-        const requesterEmail = ticket.requester.email.trim().toLowerCase()
+        const requesterEmail = ticket.requester.email?.trim().toLowerCase()
         const senderMailbox = settings?.mailboxAddress?.trim().toLowerCase()
         const finalCcEmails = requestedCcEmails.filter((email) => email !== requesterEmail && email !== senderMailbox)
 
@@ -348,8 +412,8 @@ export async function submitTicketUpdate(
         ticket = await transaction.ticket.findUniqueOrThrow({
           where: { id: ticket.id },
           include: {
-            requester: { select: { id: true, name: true, email: true } },
-            assignee: { select: { id: true, name: true, email: true } },
+            requester: { select: requesterSelect },
+            assignee: { select: personSelect },
             followers: ccRecipientsRelation,
           },
         })
@@ -386,6 +450,9 @@ export async function submitTicketUpdate(
         })
 
         const normalize = (email: string) => email.trim().toLowerCase()
+        if (!ticket.requester.email) {
+          throw { status: 400, message: 'The client has no email address' } satisfies ServiceError
+        }
         const senderMailbox = normalize(settings.mailboxAddress)
         const requesterEmail = normalize(ticket.requester.email)
         const ccEmails = [...new Set(ticket.followers.map(({ email }) => normalize(email)))]

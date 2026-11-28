@@ -2,9 +2,6 @@ import { useMatch } from "react-router-dom"
 import {
   Sidebar,
   SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarHeader,
 } from "@/components/ui/sidebar"
 import TicketViewsSidebar from "@/components/tickets/ticketPage/TicketViewsSidebar"
 import TicketDetailSidebarContainter from "@/components/tickets/ticketDetailPage/TicketDetailSidebarContainer"

@@ -69,7 +69,7 @@ async function isParticipant(ticketId: number, email: string) {
   if (!ticket) return false
 
   const known = [ticket.requester.email, ...ticket.followers.map((f) => f.email)]
-  if (known.some((e) => e.toLowerCase() === email)) return true
+  if (known.some((e) => e?.toLowerCase() === email)) return true
 
   const agent = await prisma.user.findFirst({
     where: { email: { equals: email, mode: 'insensitive' }, role: { in: ['ADMIN', 'AGENT'] } },
@@ -310,7 +310,7 @@ export async function processInboundMessage(
         where: { id: ticketId },
         select: { requester: { select: { email: true } } },
       })
-      const requesterEmail = owner.requester.email.toLowerCase()
+      const requesterEmail = owner.requester.email?.toLowerCase()
 
       for (const recipient of collectRecipients(message, mailbox)) {
         if (recipient.email === requesterEmail) continue

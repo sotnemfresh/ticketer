@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useParams } from "react-router-dom"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "@/components/ui/toast"
@@ -13,6 +13,7 @@ import { TicketComposer } from "../../components/tickets/ticketDetailPage/Ticket
 import { useTicketDraft } from "../../components/tickets/ticketDetailPage/TicketMessages/TicketDraftContext"
 import { TicketHeader } from "../../components/tickets/ticketDetailPage/TicketMessages/TicketHeader"
 import { TicketMessageList } from "../../components/tickets/ticketDetailPage/TicketMessages/TicketMessageList"
+import { TicketHistoryDialog } from "../../components/tickets/ticketDetailPage/TicketHistoryDialog"
 
 export default function TicketDetail() {
 	const { ticketId = "" } = useParams()
@@ -83,6 +84,7 @@ function TicketDetailContent({
 	submitUpdate,
 }: TicketDetailContentProps) {
 	const { draft, updateDraft, resetDraft } = useTicketDraft()
+	const [historyOpen, setHistoryOpen] = useState(false)
 	const subject = draft.subject ?? ticket.subject
 	const currentStatus = ticket.status.toLowerCase().replaceAll("_", "-")
 	const status = (
@@ -112,6 +114,7 @@ function TicketDetailContent({
 			priority: currentPriority,
 			requesterId: ticket.requester?.id,
 			assigneeId: ticket.assignee?.id,
+			location: ticket.location ?? "",
 		}
 		const { ccEmails, ...fieldDraft } = draft
 		const updated = { ...original, ...fieldDraft, status: submitStatus }
@@ -175,7 +178,9 @@ function TicketDetailContent({
 			<TicketHeader
 				subject={subject}
 				onSubjectChange={(value) => updateDraft({ subject: value })}
+				onHistoryClick={() => setHistoryOpen(true)}
 			/>
+			<TicketHistoryDialog ticketId={ticket.id} open={historyOpen} onOpenChange={setHistoryOpen} />
 			{messagesError != null && (
 				<p role="alert" className="border-b px-4 py-2 text-sm text-destructive">
 					Could not load ticket messages.
