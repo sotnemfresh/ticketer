@@ -1,11 +1,14 @@
+import { useState } from "react"
 import { TicketStatusBadge } from "../TicketStatusBadge"
-import { UserPlus } from "lucide-react"
+import { Pencil, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Field } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import type { Ticket, TicketPriority } from "@/types/ticket"
-import type { User } from "@/types/user"
+import { isStaffAssignee, type Client, type User } from "@/types/user"
 import { SidebarCombobox } from "@/components/tickets/ticketDetailPage/SidebarCombobox"
+import { ClientFormDialog } from "@/components/tickets/ClientFormDialog"
 
 type AssigneeOption = Pick<User, "name" | "email"> & { id: number | null }
 
@@ -19,7 +22,7 @@ const priorityOptions: { label: string; value: TicketPriority }[] = [
 
 function filterUser(user: Pick<User, "name" | "email">, query: string) {
     const search = query.trim().toLowerCase()
-    return user.name.toLowerCase().includes(search) || user.email.toLowerCase().includes(search)
+    return user.name.toLowerCase().includes(search) || (user.email ?? "").toLowerCase().includes(search)
 }
 
 function UserOptionLabel({ name, email }: Pick<User, "name" | "email">) {
@@ -34,28 +37,46 @@ function UserOptionLabel({ name, email }: Pick<User, "name" | "email">) {
 interface TicketDetailSidebarProps {
     ticket: Ticket
     users: User[]
+    clients: Client[]
     priority: TicketPriority
     requesterId?: number
     assigneeId: number | null
+    location: string
     onRequesterChange: (requesterId: number) => void
     onAssigneeChange: (assigneeId: number | null) => void
     onPriorityChange: (priority: TicketPriority) => void
+    onLocationChange: (location: string) => void
+}
+
+function ContactLine({ label, value }: { label: string; value?: string | null }) {
+    return (
+        <div className="text-xs">
+            <span className="text-muted-foreground">{label}: </span>
+            <span className="break-all">{value || "—"}</span>
+        </div>
+    )
 }
 
 export default function TicketDetailSidebar({
     ticket,
     users,
+    clients,
     priority,
     requesterId,
     assigneeId,
+    location,
     onRequesterChange,
     onAssigneeChange,
     onPriorityChange,
+    onLocationChange,
 }: TicketDetailSidebarProps) {
-    const requester = users.find((user) => user.id === requesterId) ?? null
+    const [clientDialog, setClientDialog] = useState<"create" | "edit" | null>(null)
+    const client = clients.find((item) => item.id === requesterId) ?? null
+    // Older tickets may still have a staff member as requester; show them read-only.
+    const legacyRequester = !client && ticket.requester?.id === requesterId ? ticket.requester : null
     const assigneeOptions: AssigneeOption[] = [
         unassignedOption,
-        ...users.filter((user) => user.role.toLowerCase() !== "customer"),
+        ...users.filter(isStaffAssignee),
     ]
     const assignee = assigneeOptions.find((user) => user.id === assigneeId) ?? null
 
@@ -65,29 +86,54 @@ export default function TicketDetailSidebar({
                 <TicketStatusBadge status={ticket.status} />
                 <span className="text-sm font-medium">Ticket #{ticket.id}</span>
             </div>
-            <SidebarCombobox<User>
+            <SidebarCombobox<Client>
                 id="sidebar-requester"
-                label="Requester"
-                items={users}
-                value={requester}
-                onValueChange={(user) => {
-                    if (user !== null) onRequesterChange(user.id)
+                label="Client"
+                items={clients}
+                value={client}
+                onValueChange={(selected) => {
+                    if (selected !== null) onRequesterChange(selected.id)
                 }}
-                getLabel={(user) => user.name}
-                getKey={(user) => String(user.id)}
+                getLabel={(item) => item.name}
+                getKey={(item) => String(item.id)}
                 filter={filterUser}
-                placeholder="Search name or email"
-                emptyMessage="No users found."
-                renderItem={(user) => <UserOptionLabel name={user.name} email={user.email} />}
-                description={requester?.email}
+                placeholder={legacyRequester ? legacyRequester.name : "Search clients"}
+                emptyMessage="No clients found."
+                renderItem={(item) => <UserOptionLabel name={item.name} email={item.email} />}
                 footer={
-                    <Button type="button" variant="ghost" size="sm" className="w-full justify-start" disabled>
+                    <Button type="button" variant="ghost" size="sm" className="w-full justify-start" onClick={() => setClientDialog("create")}>
                         <UserPlus />
-                        Add user
+                        Add client
                     </Button>
                 }
             />
+            <div className="space-y-1">
+                <ContactLine label="Phone" value={client?.phone} />
+                <ContactLine label="Email" value={client?.email ?? legacyRequester?.email} />
+                <ContactLine label="Address" value={client?.address} />
+                {client && (
+                    <Button type="button" variant="outline" size="sm" onClick={() => setClientDialog("edit")}>
+                        <Pencil />
+                        Edit contact
+                    </Button>
+                )}
+            </div>
+            <ClientFormDialog
+                open={clientDialog !== null}
+                onOpenChange={(open) => { if (!open) setClientDialog(null) }}
+                client={clientDialog === "edit" && client ? client : undefined}
+                onSaved={(saved) => { if (clientDialog === "create") onRequesterChange(saved.id) }}
+            />
 
+            <FieldLabel htmlFor="sidebar-location">Project location</FieldLabel>
+            <Input
+                id="sidebar-location"
+                maxLength={500}
+                placeholder="Site address"
+                value={location}
+                onChange={(event) => onLocationChange(event.target.value)}
+            />
+            <Separator />
             <SidebarCombobox<AssigneeOption>
                 id="sidebar-assignee"
                 label="Assignee"

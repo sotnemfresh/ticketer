@@ -1,4 +1,4 @@
-import type { User } from "./user";
+import type { Client, User } from "./user";
 
 export type TicketStatus = 'open' | 'new' | 'pending' | 'on-hold' | 'closed' | 'solved'
 
@@ -11,7 +11,7 @@ export interface TicketCcRecipient {
     user: {
         id: number
         name: string
-        email: string
+        email: string | null
     } | null
 }
 
@@ -21,6 +21,7 @@ export interface TicketUpdateChanges {
     priority?: TicketPriority
     assigneeId?: number | null
     requesterId?: number
+    location?: string
     ccEmails?: string[]
 }
 
@@ -30,11 +31,21 @@ export interface Ticket {
     description: string | null
     status: TicketStatus
     priority: TicketPriority
+    location?: string | null
 
-    requester?: User
+    requester?: Pick<Client, 'id' | 'name' | 'email'> & Partial<Pick<Client, 'phone' | 'address'>>
     assignee?: User
     ccRecipients?: TicketCcRecipient[]
 
     createdAt: Date
     updatedAt?: Date
+}
+
+export interface TicketHistoryEntry {
+    id: number
+    field: string
+    oldValue: string | null
+    newValue: string | null
+    createdAt: string
+    user: { id: number; name: string }
 }
