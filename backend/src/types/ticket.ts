@@ -36,6 +36,18 @@ export const priorityMap = {
   URGENT: 'URGENT',
 } as const
 
+export function parseStatus(value: unknown) {
+  return typeof value === 'string' && Object.hasOwn(statusMap, value)
+    ? statusMap[value as keyof typeof statusMap]
+    : undefined
+}
+
+export function parsePriority(value: unknown) {
+  return typeof value === 'string' && Object.hasOwn(priorityMap, value)
+    ? priorityMap[value as keyof typeof priorityMap]
+    : undefined
+}
+
 export type CreateTicketBody = {
   subject?: string
   description?: string

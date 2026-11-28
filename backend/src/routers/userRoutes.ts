@@ -3,6 +3,7 @@ import { createUser, getAllUsers } from '../services/userService.js'
 import type { CreateUserBody } from '../types/user.js'
 import { requireAuth } from '../middleware/requireAuth.js'
 import { requireAgent } from '../middleware/requireAgent.js'
+import { requireAdmin } from '../middleware/requireAdmin.js'
 import { getUserProfile, getUserProfileTickets } from '../services/users/userProfileService.js'
 import { UserProfileError } from '../services/users/userProfileInput.js'
 
@@ -11,7 +12,7 @@ export const userRouter = Router()
 
 /* --User handling-- */
 /* Get all users */
-userRouter.get('/', async (req: Request, res: Response) => {
+userRouter.get('/', requireAuth, async (req: Request, res: Response) => {
   try {
     const users = await getAllUsers()
     return res.status(200).json(users)
@@ -20,8 +21,8 @@ userRouter.get('/', async (req: Request, res: Response) => {
   }
 })
 
-/* Create a new user */
-userRouter.post('/', async (req: Request, res: Response) => {
+/* Create a new staff account (admins only) */
+userRouter.post('/', requireAuth, requireAdmin, async (req: Request, res: Response) => {
   try {
     const body = req.body as CreateUserBody
     const created = await createUser(body)

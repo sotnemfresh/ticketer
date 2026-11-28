@@ -9,7 +9,7 @@ authRoutes.post('/login', async (req: Request, res: Response) => {
     try {
         const { email, password } = req.body
 
-        if (!email || !password) {
+        if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
             return res.status(400).json({
                 message: 'email and password are required',
             })
@@ -23,6 +23,9 @@ authRoutes.post('/login', async (req: Request, res: Response) => {
             })
         }
 
+        await new Promise<void>((resolve, reject) => {
+            req.session.regenerate((error) => error ? reject(error) : resolve())
+        })
         req.session.userId = user.id
 
         return res.status(200).json({
