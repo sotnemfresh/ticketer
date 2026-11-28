@@ -5,7 +5,7 @@ export interface TicketCcRecipient {
     user: {
         id: number
         name: string
-        email: string
+        email: string | null
     } | null
 }
 
@@ -55,6 +55,7 @@ export type CreateTicketBody = {
   priority?: keyof typeof priorityMap
   requesterId?: number
   assigneeId?: number | null
+  location?: string | null
 }
 
 export type UpdateTicketBody = {
@@ -63,6 +64,7 @@ export type UpdateTicketBody = {
   priority?: keyof typeof priorityMap
   assigneeId?: number | null
   requesterId?: number
+  location?: string | null
   ccEmails?: string[]
 }
 
