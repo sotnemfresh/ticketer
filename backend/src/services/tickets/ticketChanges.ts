@@ -1,4 +1,5 @@
 type Person = { id: number; name: string } | null
+type TicketRef = { id: number; subject: string } | null
 
 export type TicketSnapshot = {
   subject: string
@@ -7,6 +8,8 @@ export type TicketSnapshot = {
   location: string | null
   requester: Person
   assignee: Person
+  isProject: boolean
+  parent: TicketRef
 }
 
 export type TicketChangeEntry = { field: string; oldValue: string | null; newValue: string | null }
@@ -29,5 +32,10 @@ export function diffTicketSnapshots(before: TicketSnapshot, after: TicketSnapsho
   person('requester', before.requester, after.requester)
   person('assignee', before.assignee, after.assignee)
   text('location', before.location, after.location)
+  text('isProject', before.isProject ? 'Yes' : 'No', after.isProject ? 'Yes' : 'No')
+  if ((before.parent?.id ?? null) !== (after.parent?.id ?? null)) {
+    const ref = (ticket: TicketRef) => ticket ? `#${ticket.id} ${ticket.subject}` : null
+    changes.push({ field: 'parent', oldValue: ref(before.parent), newValue: ref(after.parent) })
+  }
   return changes
 }

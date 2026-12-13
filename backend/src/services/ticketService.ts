@@ -5,6 +5,7 @@ import { parsePriority, parseStatus, type CreateTicketBody, type SubmitTicketUpd
 import { MAX_HTML_LENGTH, sanitizeEmailHtml } from './mail/sanitizeHtml.js'
 import { isEmailIntegrationEnabled } from '../config/features.js'
 import { diffTicketSnapshots } from './tickets/ticketChanges.js'
+import { projectRuleError } from './tickets/projectRules.js'
 
 export type ServiceError = {
   status: number
@@ -13,6 +14,7 @@ export type ServiceError = {
 
 const personSelect = { id: true, name: true, email: true } as const
 const requesterSelect = { id: true, name: true, email: true, phone: true, address: true } as const
+const parentSelect = { id: true, subject: true, isProject: true } as const
 
 async function assertClientRequester(value: unknown) {
   if (value === undefined || value === null) {
@@ -104,10 +106,35 @@ export async function getTicketById(rawTicketId: string | string[]) {
         select: personSelect,
       },
       followers: ccRecipientsRelation,
+      parent: { select: parentSelect },
+      _count: { select: { tasks: true } },
     },
   })
 
   return ticket ? toTicketResponse(ticket) : null
+}
+
+export async function getTicketTasks(rawTicketId: string | string[]) {
+  const result = await parseTicketId(rawTicketId)
+
+  if ('error' in result) {
+    throw {
+      status: result.error === 'Ticket not found' ? 404 : 400,
+      message: result.error,
+    } satisfies ServiceError
+  }
+
+  return prisma.ticket.findMany({
+    where: { parentId: result.ticketId },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: {
+      id: true,
+      subject: true,
+      status: true,
+      priority: true,
+      assignee: { select: personSelect },
+    },
+  })
 }
 
 export async function createTicket(body: CreateTicketBody, authorId: number) {
@@ -333,6 +360,20 @@ export async function submitTicketUpdate(
     ticketData.location = location
   }
 
+  const { isProject, parentId } = changes
+  if (isProject !== undefined) {
+    if (typeof isProject !== 'boolean') {
+      throw { status: 400, message: 'isProject must be true or false' } satisfies ServiceError
+    }
+    ticketData.isProject = isProject
+  }
+  if (parentId !== undefined) {
+    if (parentId !== null && (typeof parentId !== 'number' || !Number.isSafeInteger(parentId) || parentId < 1)) {
+      throw { status: 400, message: 'parentId must be a ticket id or null' } satisfies ServiceError
+    }
+    ticketData.parent = parentId === null ? { disconnect: true } : { connect: { id: parentId } }
+  }
+
   if (Object.keys(ticketData).length === 0 && !messageBody && requestedCcEmails === undefined) {
     throw {
       status: 400,
@@ -357,6 +398,29 @@ export async function submitTicketUpdate(
         }
       }
 
+      if (isProject !== undefined || parentId !== undefined) {
+        // Row locks keep the project rules consistent when two staff members edit related tickets at once.
+        await transaction.$queryRaw`SELECT id FROM "Ticket" WHERE id = ${result.ticketId} FOR UPDATE`
+        const parent = typeof parentId === 'number'
+          ? (await transaction.$queryRaw<{ id: number; isProject: boolean }[]>`
+              SELECT id, "isProject" FROM "Ticket" WHERE id = ${parentId} FOR UPDATE`)[0] ?? null
+          : null
+        if (typeof parentId === 'number' && !parent) {
+          throw { status: 404, message: 'Parent project not found' } satisfies ServiceError
+        }
+        const current = await transaction.ticket.findUniqueOrThrow({
+          where: { id: result.ticketId },
+          select: { isProject: true, parentId: true, _count: { select: { tasks: true } } },
+        })
+        const ruleError = projectRuleError(
+          result.ticketId,
+          { isProject: current.isProject, parentId: current.parentId, taskCount: current._count.tasks },
+          { isProject, parentId },
+          parent,
+        )
+        if (ruleError) throw { status: 400, message: ruleError } satisfies ServiceError
+      }
+
       const before = await transaction.ticket.findUniqueOrThrow({
         where: { id: result.ticketId },
         select: {
@@ -364,8 +428,10 @@ export async function submitTicketUpdate(
           status: true,
           priority: true,
           location: true,
+          isProject: true,
           requester: { select: { id: true, name: true } },
           assignee: { select: { id: true, name: true } },
+          parent: { select: { id: true, subject: true } },
         },
       })
 
@@ -376,6 +442,7 @@ export async function submitTicketUpdate(
           requester: { select: requesterSelect },
           assignee: { select: personSelect },
           followers: ccRecipientsRelation,
+          parent: { select: parentSelect },
         },
       })
 
@@ -415,6 +482,7 @@ export async function submitTicketUpdate(
             requester: { select: requesterSelect },
             assignee: { select: personSelect },
             followers: ccRecipientsRelation,
+            parent: { select: parentSelect },
           },
         })
       }

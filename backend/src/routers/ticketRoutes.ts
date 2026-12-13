@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express'
-import { createTicket, getAllTickets, getTicketById, getTicketHistory, getTicketMessages, submitTicketUpdate } from '../services/ticketService.js'
+import { createTicket, getAllTickets, getTicketById, getTicketHistory, getTicketMessages, getTicketTasks, submitTicketUpdate } from '../services/ticketService.js'
 import type { CreateTicketBody, SubmitTicketUpdateBody } from '../types/ticket.js'
 import { requireAuth } from '../middleware/requireAuth.js'
 import { requestDeliveryRetry } from '../services/mail/outboundMailService.js'
@@ -60,6 +60,19 @@ ticketRouter.get('/:ticketId/messages', async (req, res) => {
     const err = error as { status?: number; message?: string }
     return res.status(err.status ?? 500).json({
       message: err.message ?? 'Something went wrong while fetching ticket messages',
+    })
+  }
+})
+
+/* Get the tickets linked to a project ticket */
+ticketRouter.get('/:ticketId/tasks', async (req: Request, res: Response) => {
+  try {
+    const tasks = await getTicketTasks(req.params.ticketId)
+    return res.status(200).json(tasks)
+  } catch (error) {
+    const err = error as { status?: number; message?: string }
+    return res.status(err.status ?? 500).json({
+      message: err.status ? err.message : 'Something went wrong while fetching the linked tasks',
     })
   }
 })

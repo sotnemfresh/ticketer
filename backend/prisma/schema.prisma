@@ -41,6 +41,9 @@ model Ticket {
 
   location String?
 
+  isProject Boolean @default(false)
+  parentId  Int?
+
   conversationId String?
   closedAt       DateTime?
 
@@ -58,9 +61,13 @@ model Ticket {
   followUpOf   Ticket?  @relation("TicketFollowUp", fields: [followUpOfId], references: [id])
   followUps    Ticket[] @relation("TicketFollowUp")
 
+  parent Ticket?  @relation("TicketProject", fields: [parentId], references: [id])
+  tasks  Ticket[] @relation("TicketProject")
+
   @@index([conversationId])
   @@index([status, closedAt])
   @@index([followUpOfId])
+  @@index([parentId])
   @@index([createdAt, id])
   @@index([requesterId])
   @@index([assigneeId])
