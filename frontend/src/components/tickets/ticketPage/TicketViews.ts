@@ -1,6 +1,6 @@
 import type { Ticket } from "@/types/ticket"
 
-export type TicketViewId = "my-unsolved" | "unassigned" | "assigned" | "all-active"
+export type TicketViewId = "my-unsolved" | "unassigned" | "assigned" | "all-active" | "projects"
 
 export interface TicketView {
   id: TicketViewId
@@ -35,6 +35,12 @@ export const ticketViews: readonly TicketView[] = [
     label: "All active tickets",
     table: "flat",
     filter: (t) => t.status !== "closed",
+  },
+  {
+    id: "projects",
+    label: "Projects",
+    table: "flat",
+    filter: (t) => !!t.isProject && t.status !== "closed",
   },
 ]
 

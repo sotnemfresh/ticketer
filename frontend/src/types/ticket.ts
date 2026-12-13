@@ -22,6 +22,8 @@ export interface TicketUpdateChanges {
     assigneeId?: number | null
     requesterId?: number
     location?: string
+    isProject?: boolean
+    parentId?: number | null
     ccEmails?: string[]
 }
 
@@ -32,6 +34,10 @@ export interface Ticket {
     status: TicketStatus
     priority: TicketPriority
     location?: string | null
+    isProject?: boolean
+    parentId?: number | null
+    parent?: { id: number; subject: string; isProject: boolean } | null
+    _count?: { tasks: number }
 
     requester?: Pick<Client, 'id' | 'name' | 'email'> & Partial<Pick<Client, 'phone' | 'address'>>
     assignee?: User
@@ -48,4 +54,12 @@ export interface TicketHistoryEntry {
     newValue: string | null
     createdAt: string
     user: { id: number; name: string }
+}
+
+export interface LinkedTask {
+    id: number
+    subject: string
+    status: string
+    priority: string
+    assignee: { id: number; name: string } | null
 }
