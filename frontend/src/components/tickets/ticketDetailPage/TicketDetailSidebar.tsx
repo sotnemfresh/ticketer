@@ -9,6 +9,7 @@ import type { Ticket, TicketPriority } from "@/types/ticket"
 import { isStaffAssignee, type Client, type User } from "@/types/user"
 import { SidebarCombobox } from "@/components/tickets/ticketDetailPage/SidebarCombobox"
 import { ClientFormDialog } from "@/components/tickets/ClientFormDialog"
+import { TicketProjectFields } from "./TicketProjectFields"
 
 type AssigneeOption = Pick<User, "name" | "email"> & { id: number | null }
 
@@ -36,16 +37,21 @@ function UserOptionLabel({ name, email }: Pick<User, "name" | "email">) {
 
 interface TicketDetailSidebarProps {
     ticket: Ticket
+    tickets: Ticket[]
     users: User[]
     clients: Client[]
     priority: TicketPriority
     requesterId?: number
     assigneeId: number | null
     location: string
+    isProject: boolean
+    parentId: number | null
     onRequesterChange: (requesterId: number) => void
     onAssigneeChange: (assigneeId: number | null) => void
     onPriorityChange: (priority: TicketPriority) => void
     onLocationChange: (location: string) => void
+    onProjectChange: (isProject: boolean) => void
+    onParentChange: (parentId: number | null) => void
 }
 
 function ContactLine({ label, value }: { label: string; value?: string | null }) {
@@ -59,16 +65,21 @@ function ContactLine({ label, value }: { label: string; value?: string | null })
 
 export default function TicketDetailSidebar({
     ticket,
+    tickets,
     users,
     clients,
     priority,
     requesterId,
     assigneeId,
     location,
+    isProject,
+    parentId,
     onRequesterChange,
     onAssigneeChange,
     onPriorityChange,
     onLocationChange,
+    onProjectChange,
+    onParentChange,
 }: TicketDetailSidebarProps) {
     const [clientDialog, setClientDialog] = useState<"create" | "edit" | null>(null)
     const client = clients.find((item) => item.id === requesterId) ?? null
@@ -132,6 +143,15 @@ export default function TicketDetailSidebar({
                 placeholder="Site address"
                 value={location}
                 onChange={(event) => onLocationChange(event.target.value)}
+            />
+            <Separator />
+            <TicketProjectFields
+                ticket={ticket}
+                tickets={tickets}
+                isProject={isProject}
+                parentId={parentId}
+                onProjectChange={onProjectChange}
+                onParentChange={onParentChange}
             />
             <Separator />
             <SidebarCombobox<AssigneeOption>

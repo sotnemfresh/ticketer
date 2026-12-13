@@ -9,6 +9,8 @@ const base: TicketSnapshot = {
   location: 'Site A',
   requester: { id: 10, name: 'Client One' },
   assignee: null,
+  isProject: false,
+  parent: null,
 }
 
 test('no field change produces no history entries', () => {
@@ -34,4 +36,18 @@ test('people are compared by id, so a different person with the same name is sti
   assert.deepEqual(diffTicketSnapshots(base, after), [
     { field: 'requester', oldValue: 'Client One', newValue: 'Client One' },
   ])
+})
+
+test('project designation and parent changes are recorded, unchanged values are not', () => {
+  const linked = { ...base, parent: { id: 5, subject: 'House' } }
+  assert.deepEqual(diffTicketSnapshots(base, linked), [
+    { field: 'parent', oldValue: null, newValue: '#5 House' },
+  ])
+  assert.deepEqual(diffTicketSnapshots(linked, { ...base, parent: { id: 6, subject: 'Sauna' } }), [
+    { field: 'parent', oldValue: '#5 House', newValue: '#6 Sauna' },
+  ])
+  assert.deepEqual(diffTicketSnapshots(base, { ...base, isProject: true }), [
+    { field: 'isProject', oldValue: 'No', newValue: 'Yes' },
+  ])
+  assert.deepEqual(diffTicketSnapshots(linked, { ...linked, parent: { id: 5, subject: 'Renamed' } }), [])
 })

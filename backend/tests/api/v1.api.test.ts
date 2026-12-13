@@ -196,3 +196,118 @@ describe('A6 email integration is disabled', () => {
     assert.equal(note.status, 200)
   })
 })
+
+describe('P1 project tickets and linked tasks', () => {
+  const update = (id: number, changes: Record<string, unknown>) => agent.post(`/api/tickets/${id}/updates`, { changes })
+  const read = async (id: number) => (await agent.get(`/api/tickets/${id}`)).data
+  const linkedIds = async (id: number) => {
+    const response = await agent.get(`/api/tickets/${id}/tasks`)
+    assert.equal(response.status, 200)
+    return response.data.map((task: { id: number }) => task.id)
+  }
+
+  async function makeProject(subject: string, requesterId: number) {
+    const project = await createTicket(agent, { subject, requesterId, location: `${subject} site` })
+    assert.equal((await update(project.id, { isProject: true })).status, 200)
+    return project
+  }
+
+  it('links, switches and unlinks a task without changing other fields', async () => {
+    const client = await createClient(agent, { name: `Project Client ${run}` })
+    const taskClient = await createClient(agent, { name: `Task Client ${run}` })
+    const projectA = await makeProject(`Project A ${run}`, client.id)
+    const projectB = await makeProject(`Project B ${run}`, client.id)
+    const task = await createTicket(agent, { subject: `Task ${run}`, requesterId: taskClient.id, location: 'Task site 3', assigneeId: agentId })
+    const before = await read(task.id)
+    const projectBefore = await read(projectA.id)
+
+    assert.equal((await update(task.id, { parentId: projectA.id })).status, 200)
+    const linked = await read(task.id)
+    assert.equal(linked.parentId, projectA.id)
+    assert.equal(linked.parent.subject, `Project A ${run}`)
+    for (const field of ['subject', 'requesterId', 'assigneeId', 'location', 'status', 'priority', 'isProject']) {
+      assert.deepEqual(linked[field], before[field], field)
+    }
+    assert.deepEqual(await linkedIds(projectA.id), [task.id])
+    assert.equal((await read(projectA.id))._count.tasks, 1)
+
+    assert.equal((await update(task.id, { parentId: projectB.id })).status, 200)
+    assert.deepEqual(await linkedIds(projectA.id), [])
+    assert.deepEqual(await linkedIds(projectB.id), [task.id])
+
+    assert.equal((await update(task.id, { parentId: null })).status, 200)
+    assert.equal((await read(task.id)).parentId, null)
+    assert.deepEqual(await linkedIds(projectB.id), [])
+
+    const projectAfter = await read(projectA.id)
+    for (const field of ['requesterId', 'assigneeId', 'location', 'status', 'isProject']) {
+      assert.deepEqual(projectAfter[field], projectBefore[field], field)
+    }
+
+    const parentEntries = (await history(agent, task.id)).filter((entry) => entry.field === 'parent').reverse()
+    assert.deepEqual(parentEntries.map((entry) => [entry.oldValue, entry.newValue]), [
+      [null, `#${projectA.id} Project A ${run}`],
+      [`#${projectA.id} Project A ${run}`, `#${projectB.id} Project B ${run}`],
+      [`#${projectB.id} Project B ${run}`, null],
+    ])
+    const designation = (await history(agent, projectA.id)).filter((entry) => entry.field === 'isProject')
+    assert.deepEqual(designation.map((entry) => [entry.oldValue, entry.newValue]), [['No', 'Yes']])
+  })
+
+  it('rejects self-links, non-project parents, unknown parents and nested projects', async () => {
+    const client = await createClient(agent, { name: `Rules Client ${run}` })
+    const project = await makeProject(`Rules Project ${run}`, client.id)
+    const other = await makeProject(`Rules Other ${run}`, client.id)
+    const ordinary = await createTicket(agent, { subject: `Rules Ordinary ${run}`, requesterId: client.id })
+    const task = await createTicket(agent, { subject: `Rules Task ${run}`, requesterId: client.id })
+
+    assert.equal((await update(task.id, { parentId: task.id })).status, 400)
+    assert.equal((await update(task.id, { parentId: ordinary.id })).status, 400)
+    assert.equal((await update(task.id, { parentId: 999999 })).status, 404)
+    assert.equal((await update(task.id, { parentId: 'abc' })).status, 400)
+    assert.equal((await update(other.id, { parentId: project.id })).status, 400)
+    assert.equal((await update(task.id, { isProject: true, parentId: project.id })).status, 400)
+    assert.equal((await read(task.id)).parentId, null)
+    assert.equal((await read(other.id)).parentId, null)
+  })
+
+  it('rejects invalid project and ordinary conversions until links are removed', async () => {
+    const client = await createClient(agent, { name: `Conversion Client ${run}` })
+    const project = await makeProject(`Conversion Project ${run}`, client.id)
+    const task = await createTicket(agent, { subject: `Conversion Task ${run}`, requesterId: client.id })
+    assert.equal((await update(task.id, { parentId: project.id })).status, 200)
+
+    assert.equal((await update(task.id, { isProject: true })).status, 400)
+    assert.equal((await update(task.id, { isProject: true, parentId: null })).status, 400)
+    assert.equal((await update(project.id, { isProject: false })).status, 400)
+    assert.equal((await read(project.id)).isProject, true)
+
+    assert.equal((await update(task.id, { parentId: null })).status, 200)
+    assert.equal((await update(project.id, { isProject: false })).status, 200)
+    assert.equal((await update(task.id, { isProject: true })).status, 200)
+  })
+
+  it('records no history for unchanged values', async () => {
+    const client = await createClient(agent, { name: `Unchanged Client ${run}` })
+    const project = await makeProject(`Unchanged Project ${run}`, client.id)
+    const task = await createTicket(agent, { subject: `Unchanged Task ${run}`, requesterId: client.id })
+    assert.equal((await update(task.id, { parentId: project.id })).status, 200)
+    const projectCount = (await history(agent, project.id)).length
+    const taskCount = (await history(agent, task.id)).length
+
+    assert.equal((await update(project.id, { isProject: true })).status, 200)
+    assert.equal((await update(task.id, { parentId: project.id })).status, 200)
+    assert.equal((await history(agent, project.id)).length, projectCount)
+    assert.equal((await history(agent, task.id)).length, taskCount)
+  })
+
+  it('marks project tickets in the ticket list used by the Projects view', async () => {
+    const client = await createClient(agent, { name: `List Client ${run}` })
+    const project = await makeProject(`List Project ${run}`, client.id)
+    const ordinary = await createTicket(agent, { subject: `List Ordinary ${run}`, requesterId: client.id })
+    const list = (await agent.get('/api/tickets')).data as { id: number; isProject: boolean }[]
+    assert.equal(list.find((ticket) => ticket.id === project.id)?.isProject, true)
+    assert.equal(list.find((ticket) => ticket.id === ordinary.id)?.isProject, false)
+    assert.equal((await agent.get('/api/tickets/999999/tasks')).status, 404)
+  })
+})

@@ -19,6 +19,8 @@ const fieldLabels: Record<string, string> = {
     requester: "Client",
     assignee: "Assignee",
     location: "Project location",
+    isProject: "Project ticket",
+    parent: "Parent project",
 }
 
 function formatValue(field: string, value: string | null) {

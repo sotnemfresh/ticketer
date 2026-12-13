@@ -4,6 +4,7 @@ import { ArrowUpDown } from "lucide-react"
 import { formatRelativeTime } from '@/helpers/formatRelativeTime'
 import { MoreHorizontal } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { TicketStatusBadge } from "../../TicketStatusBadge"
 import {
@@ -20,7 +21,7 @@ import {
 import { type DataTableFeatures } from "./data-table-features"
 import type { Ticket } from '@/types/ticket'
 
-type TicketTableRow = Pick<Ticket, 'id' | 'subject' | 'status' | 'priority'> & {
+type TicketTableRow = Pick<Ticket, 'id' | 'subject' | 'status' | 'priority' | 'isProject'> & {
   requester?: { name: string } | null
   assignee?: { name: string } | null
   createdAt: Date | string
@@ -94,6 +95,12 @@ export const columns = columnHelper.columns([
         </Button>
       )
     },
+    cell: ({ row }) => row.original.isProject ? (
+      <span className="flex items-center gap-2">
+        <Badge variant="outline">Project</Badge>
+        {row.original.subject}
+      </span>
+    ) : row.original.subject,
   }),
   columnHelper.accessor("status", {
     header: "Status",

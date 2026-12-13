@@ -65,6 +65,8 @@ export type UpdateTicketBody = {
   assigneeId?: number | null
   requesterId?: number
   location?: string | null
+  isProject?: boolean
+  parentId?: number | null
   ccEmails?: string[]
 }
 

@@ -3,7 +3,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import type { Ticket, TicketHistoryEntry, TicketPriority, TicketStatus } from '../types/ticket'
+import type { LinkedTask, Ticket, TicketHistoryEntry, TicketPriority, TicketStatus } from '../types/ticket'
 import { apiClient } from './apiClient'
 
 const TICKET_URL = '/tickets'
@@ -118,6 +118,22 @@ export function useTicketHistory(ticketId: string, enabled: boolean) {
   return useQuery({
     queryKey: ['ticket', ticketId, 'history'],
     queryFn: () => getTicketHistory(ticketId),
+    enabled,
+  })
+}
+
+async function getTicketTasks(ticketId: string): Promise<LinkedTask[]> {
+  try {
+    return await apiClient(`${TICKET_URL}/${ticketId}/tasks`)
+  } catch (error) {
+    throw new Error('Failed to fetch linked tasks', { cause: error })
+  }
+}
+
+export function useTicketTasks(ticketId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['ticket', ticketId, 'tasks'],
+    queryFn: () => getTicketTasks(ticketId),
     enabled,
   })
 }

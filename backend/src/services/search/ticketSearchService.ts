@@ -56,6 +56,7 @@ export async function searchTickets(input: TicketSearchInput, database: Prisma.T
       status: true,
       priority: true,
       source: true,
+      isProject: true,
       createdAt: true,
       updatedAt: true,
       requester: { select: { id: true, name: true, email: true } },

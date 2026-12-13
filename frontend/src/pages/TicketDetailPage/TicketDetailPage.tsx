@@ -115,6 +115,8 @@ function TicketDetailContent({
 			requesterId: ticket.requester?.id,
 			assigneeId: ticket.assignee?.id,
 			location: ticket.location ?? "",
+			isProject: ticket.isProject ?? false,
+			parentId: ticket.parentId ?? null,
 		}
 		const { ccEmails, ...fieldDraft } = draft
 		const updated = { ...original, ...fieldDraft, status: submitStatus }

@@ -7,6 +7,8 @@ export interface TicketDraft {
 	requesterId?: number
 	assigneeId?: number | null
 	location?: string
+	isProject?: boolean
+	parentId?: number | null
 	ccEmails?: string[]
 }
 

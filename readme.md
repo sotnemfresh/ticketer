@@ -12,7 +12,8 @@ Internal project and ticket tracker for an architecture office, built with React
   - Subject, description, status, priority and internal notes with author and time.
 - Statuses: New, In progress, With client, At local government, Done, Closed.
 - **History** button on a ticket: who changed which field, when, old and new value. Saved in the same database transaction as the change.
-- Views (your unsolved, unassigned, open and assigned, all active) and global search.
+- **Project tickets and linked tasks**: in the ticket sidebar a ticket can be marked as a **Project ticket**. An ordinary ticket can be linked to one project through **Parent project**; a project shows **Linked tasks (N)**, which opens a side panel listing its tasks (ID, subject, assignee, status). Rules (checked by the API): one level only (a project cannot have a parent, a task cannot be a project), a ticket cannot be its own parent, the parent must be a project, a project with linked tasks cannot be turned back into an ordinary ticket, and a linked task must be unlinked before it can become a project. Linking, switching and unlinking only change the link; the task keeps its own status, assignee and other fields. Changes are recorded in the history of the changed ticket.
+- Views (your unsolved, unassigned, open and assigned, all active, projects) and global search. Project tickets have a "Project" badge in the list; the Projects view lists project tickets that are not closed.
 - Nothing is deleted through the app; closing a ticket is a status change.
 - Email integration (Microsoft Graph) exists in the code but is **disabled by default** in v1 (see [Email integration](#email-integration-disabled-in-v1)).
 
@@ -128,20 +129,27 @@ The Vite dev server listens on all interfaces, so other office computers can ope
 
 | Folder | Command | What it checks | Expected result |
 |---|---|---|---|
-| `backend/` | `npm test` | Unit tests: input validation, history diff, staff-only login rule, access middleware, email flag | `ℹ fail 0` (2 database tests are reported as skipped here; they run in `test:api`) |
+| `backend/` | `npm test` | Unit tests: input validation, history diff, project ticket rules, staff-only login rule, access middleware, email flag | `ℹ fail 0` (2 database tests are reported as skipped here; they run in `test:api`) |
 | `backend/` | `npm run test:api` | Drops and recreates the `_test` database, applies migrations, starts a test backend on port 3100 with a generated first admin, then runs the API tests, the existing database tests and the smoke test (full and read-only) | Summary lines all `PASS`, exit code 0 |
 | `backend/` | `npm run build` | TypeScript compile of the backend | exit code 0, no errors |
 | `frontend/` | `npm run build` | Type-check and production build of the frontend | `✓ built in …`, exit code 0 (a chunk-size warning is fine) |
+| `frontend/` | `npm test` | Unit tests of frontend cache refresh after ticket updates (Node.js test runner, no browser) | `ℹ fail 0` |
 | `frontend/` | `npm run lint` | ESLint | known remaining findings are listed below; no new ones |
 | `backend/` | `npm run test:smoke` | End-to-end smoke test / health check over HTTP against a running backend | `RESULT: PASS (6/6 steps passed)`, exit code 0 |
 
-The API tests cover access control, staff-only login (including a client with an email address), phone-only clients, ticket creation with and without a valid client, the change history, one client with two project locations, the existing search and the disabled email features.
+The API tests cover access control, staff-only login (including a client with an email address), phone-only clients, ticket creation with and without a valid client, the change history, one client with two project locations, project tickets with linked tasks (linking, rules, history, list flag), the existing search and the disabled email features.
 
 If `npm run test:api` prints `Refusing to run`, check `TEST_DATABASE_URL`. If the test backend does not start, port 3100 may be in use (set `TEST_PORT`).
 
 ### Smoke test against a running system
 
 The smoke test needs `BASE_URL`, `SMOKE_EMAIL` and `SMOKE_PASSWORD` of an agent or admin account (search needs one of these roles). By default it only reads (login, current user, ticket list, search, logout), so it is safe against the live system and can later be scheduled as a health check (for example with cron or Windows Task Scheduler). It prints PASS/FAIL per step with timings (a step slower than 2000 ms counts as a failure) and exits with code 0 or 1. `SMOKE_MODE=full` also creates a client and a marked `[SMOKE-TEST]` ticket, changes its status, checks the list and history, and closes the ticket; it requires `ALLOW_WRITE_TESTS=1` and is meant for the test database only.
+
+What the read-only run shows when used as a health check:
+
+- **The backend is reachable:** the first step fails with `fetch failed` if nothing answers at `BASE_URL`.
+- **The backend can work with the database:** sign-in, current user, ticket list and search all read from PostgreSQL and return HTTP 500 if the database cannot be reached, so the run fails at "staff login". (Checked by starting a backend with an unreachable database address: `FAIL  staff login … got 500`, exit code 1.)
+- **Limits:** the output names the failing step, not the cause (a database outage shows as a failed sign-in). It needs a working staff account, and a wrong or disabled password also fails it. It does not write, so it does not prove that saving works (the full mode does that on the test database). It does not check the frontend files, disk space or backups. It runs only when started; scheduling it is left to the operator.
 
 ```bash
 # bash
@@ -212,3 +220,4 @@ Known limitations to solve before using it:
 - No Users admin page; staff accounts are created with the CLI or admin API.
 - No login rate limiting; intended for the office network only.
 - Not production-hardened (HTTPS, reverse proxy and monitoring are left to deployment).
+- When a ticket is saved, the backend log can show one `pg` warning: "Calling client.query() when the client is already executing a query is deprecated". It comes from the database library layer (Prisma runs related lookups at the same time on the one connection a transaction uses); `pg` 8 queues them, so results are correct. Do not upgrade `pg` to version 9 until Prisma's `@prisma/adapter-pg` supports it.
