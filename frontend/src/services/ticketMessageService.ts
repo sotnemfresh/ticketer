@@ -6,6 +6,7 @@ import {
 import type { TicketMessage, TicketMessageDraft } from '../types/ticketMessage'
 import type { Ticket, TicketUpdateChanges } from '../types/ticket'
 import { apiClient } from './apiClient'
+import { getCachedParentId, invalidateTicketUpdateQueries } from './ticketQueryInvalidation'
 
 export interface CreateMessageData {
   ticketId: number
@@ -116,16 +117,12 @@ export function useSubmitTicketUpdate() {
 
   return useMutation({
     mutationFn: postTicketUpdate,
-    onSuccess: (_result, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: ['ticketMessages', String(variables.ticketId)],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['ticket', String(variables.ticketId)],
-      })
-      queryClient.invalidateQueries({
-        queryKey: ['tickets'],
-      })
+    onMutate: (variables) => ({ previousParentId: getCachedParentId(queryClient, variables.ticketId) }),
+    onSuccess: (result, variables, onMutateResult) => {
+      invalidateTicketUpdateQueries(queryClient, variables.ticketId, [
+        onMutateResult?.previousParentId,
+        result.ticket?.parentId,
+      ])
     },
   })
 }

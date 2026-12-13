@@ -133,6 +133,7 @@ The Vite dev server listens on all interfaces, so other office computers can ope
 | `backend/` | `npm run test:api` | Drops and recreates the `_test` database, applies migrations, starts a test backend on port 3100 with a generated first admin, then runs the API tests, the existing database tests and the smoke test (full and read-only) | Summary lines all `PASS`, exit code 0 |
 | `backend/` | `npm run build` | TypeScript compile of the backend | exit code 0, no errors |
 | `frontend/` | `npm run build` | Type-check and production build of the frontend | `✓ built in …`, exit code 0 (a chunk-size warning is fine) |
+| `frontend/` | `npm test` | Unit tests of frontend cache refresh after ticket updates (Node.js test runner, no browser) | `ℹ fail 0` |
 | `frontend/` | `npm run lint` | ESLint | known remaining findings are listed below; no new ones |
 | `backend/` | `npm run test:smoke` | End-to-end smoke test / health check over HTTP against a running backend | `RESULT: PASS (6/6 steps passed)`, exit code 0 |
 
