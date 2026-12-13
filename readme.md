@@ -145,6 +145,12 @@ If `npm run test:api` prints `Refusing to run`, check `TEST_DATABASE_URL`. If th
 
 The smoke test needs `BASE_URL`, `SMOKE_EMAIL` and `SMOKE_PASSWORD` of an agent or admin account (search needs one of these roles). By default it only reads (login, current user, ticket list, search, logout), so it is safe against the live system and can later be scheduled as a health check (for example with cron or Windows Task Scheduler). It prints PASS/FAIL per step with timings (a step slower than 2000 ms counts as a failure) and exits with code 0 or 1. `SMOKE_MODE=full` also creates a client and a marked `[SMOKE-TEST]` ticket, changes its status, checks the list and history, and closes the ticket; it requires `ALLOW_WRITE_TESTS=1` and is meant for the test database only.
 
+What the read-only run shows when used as a health check:
+
+- **The backend is reachable:** the first step fails with `fetch failed` if nothing answers at `BASE_URL`.
+- **The backend can work with the database:** sign-in, current user, ticket list and search all read from PostgreSQL and return HTTP 500 if the database cannot be reached, so the run fails at "staff login". (Checked by starting a backend with an unreachable database address: `FAIL  staff login … got 500`, exit code 1.)
+- **Limits:** the output names the failing step, not the cause (a database outage shows as a failed sign-in). It needs a working staff account, and a wrong or disabled password also fails it. It does not write, so it does not prove that saving works (the full mode does that on the test database). It does not check the frontend files, disk space or backups. It runs only when started; scheduling it is left to the operator.
+
 ```bash
 # bash
 BASE_URL=http://localhost:3000 SMOKE_EMAIL=staff@example.com SMOKE_PASSWORD='<password>' npm run test:smoke
@@ -214,3 +220,4 @@ Known limitations to solve before using it:
 - No Users admin page; staff accounts are created with the CLI or admin API.
 - No login rate limiting; intended for the office network only.
 - Not production-hardened (HTTPS, reverse proxy and monitoring are left to deployment).
+- When a ticket is saved, the backend log can show one `pg` warning: "Calling client.query() when the client is already executing a query is deprecated". It comes from the database library layer (Prisma runs related lookups at the same time on the one connection a transaction uses); `pg` 8 queues them, so results are correct. Do not upgrade `pg` to version 9 until Prisma's `@prisma/adapter-pg` supports it.
